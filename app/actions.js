@@ -4,10 +4,10 @@ import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { formPath, openSubmissions, submissionIdPattern, validateSubmission } from '../lib/submissions.mjs';
 
-export async function submitEnquiry(path, _previous, fields) {
-  if (!formPath(path)) throw new Error('Unknown enquiry form');
+export async function submitEnquiry(path, deleteAccount, _previous, fields) {
+  if (!formPath(path) || (deleteAccount && path !== '/contact')) throw new Error('Unknown enquiry form');
 
-  const { errors, values } = validateSubmission(path, fields);
+  const { errors, values } = validateSubmission(path, fields, { deleteAccount });
   const submissionId = submissionIdPattern.test(values.submissionId) ? values.submissionId : randomUUID();
   const nextState = { errors, values, submissionId, revision: randomUUID() };
   if (errors.length) return nextState;

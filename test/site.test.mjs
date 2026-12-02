@@ -79,7 +79,7 @@ function submit(path, body, requestOrigin = origin) {
   });
 }
 
-test('renders all public pages with navigation in the footer and a plain header wordmark', async () => {
+test('renders all public pages with footer navigation and a header wordmark that links home', async () => {
   const pages = [
     ['/', /Home-cooked food\./], ['/about', /Our mission/],
     ['/faq', /Frequently asked questions/], ['/contact', /id="office"/],
@@ -93,7 +93,9 @@ test('renders all public pages with navigation in the footer and a plain header 
     assert.match(html, content);
     const [, header] = html.match(/<header\b[^>]*>(.*?)<\/header>/s);
     assert.match(header, /alt="Qavoo"/);
-    assert.doesNotMatch(header, /<(?:a|nav)\b/);
+    assert.match(header, /<a\b[^>]*href="\/"[^>]*>/);
+    assert.equal([...header.matchAll(/<a\b/g)].length, 1);
+    assert.doesNotMatch(header, /<nav\b/);
     const [, footer] = html.match(/<footer\b[^>]*>(.*?)<\/footer>/s);
     for (const [destination] of pages) assert.ok(footer.includes(`href="${destination}"`));
     assert.match(footer, /href="\/contact#office"/);
@@ -102,6 +104,44 @@ test('renders all public pages with navigation in the footer and a plain header 
   assert.equal(image.headers.get('content-type'), 'image/jpeg');
   assert.equal((await fetch(origin + '/missing')).status, 404);
   assert.equal((await fetch(origin + '/.data/submissions.sqlite')).status, 404);
+});
+
+test('accepts account deletion requests through a direct Contact Us link', async () => {
+  const contact = await fetch(origin + '/contact');
+  assert.match(await contact.text(), /href="\/contact\?topic=delete-account"[^>]*>Request account deletion/);
+
+  const path = '/contact?topic=delete-account';
+  const body = await nativeForm(path, {
+    name: 'Test customer', email: 'qa@example.invalid', phone: '12345', app: 'Unknown app',
+  });
+  const invalid = await submit(path, body);
+  const invalidHtml = await invalid.text();
+  assert.match(invalidHtml, /10-digit Indian mobile/);
+  assert.match(invalidHtml, /Choose the Qavoo app/);
+  assert.match(invalidHtml, /Confirm that you want to request deletion/);
+
+  body.set('phone', '9876543210');
+  body.set('app', 'Qavoo Partner');
+  body.set('consent', 'yes');
+  const response = await submit(path, body);
+  assert.equal(response.status, 303);
+  const receipt = await fetch(new URL(response.headers.get('location'), origin));
+  const receiptHtml = await receipt.text();
+  assert.match(receiptHtml, /Account deletion request received/);
+  assert.doesNotMatch(receiptHtml, /9876543210|qa@example\.invalid/);
+  const retry = await submit(path, body);
+  assert.equal(retry.headers.get('location'), response.headers.get('location'));
+
+  const store = openSubmissions(databasePath);
+  try {
+    const records = store.list().filter((entry) => entry.id === body.get('submissionId'));
+    assert.equal(records.length, 1);
+    assert.equal(records[0].fields.topic, 'Delete account request');
+    assert.equal(records[0].fields.app, 'Qavoo Partner');
+    assert.equal(records[0].fields.phone, '9876543210');
+  } finally {
+    store.close();
+  }
 });
 
 test('rejects invalid details and unsafe origins without persisting forms', async () => {

@@ -23,6 +23,12 @@ Confirm the office street address, legal business and grievance contact details,
 
 The apps already accept the approved page URL at build time with `--dart-define=QAVOO_TERMS_URL=https://YOUR-DOMAIN/terms`. Keep using the existing placeholder until the public legal page is approved.
 
+## Account deletion requests
+
+The public deletion request URL is `https://YOUR-DOMAIN/contact?topic=delete-account` once deployed. Contact Us also links directly to the form. It accepts requests for Qavoo and Qavoo Partner and assigns each request a reference.
+
+Requests appear in `npm run submissions` under the topic `Delete account request`. An operator needs to monitor this inbox, verify account ownership, and process account and associated data deletion. Form submission itself only records the request. Before app-store submission, connect the apps’ in-app account deletion entry points and confirm the operational process and published retention details.
+
 ## Homepage image
 
 `public/assets/hyderabad-biryani-hero.jpg` was generated with the built-in ImageGen tool.

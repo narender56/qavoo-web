@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Fragment, useActionState } from 'react';
-import { contactTopics } from '../lib/contact-topics.mjs';
+import { accountApps, accountDeletionUrl, contactTopics } from '../lib/contact-topics.mjs';
 
 function Field({ label, name, values, ...inputProps }) {
   return (
@@ -13,19 +13,43 @@ function Field({ label, name, values, ...inputProps }) {
   );
 }
 
-export function EnquiryForm({ path, action, submissionId }) {
+function MobileNumber({ label, value }) {
+  return (
+    <label className="field">
+      {label}
+      <span className="phone-field">
+        <span aria-hidden="true">+91</span>
+        <input
+          name="phone"
+          type="tel"
+          aria-label={`${label}, 10 digits after +91`}
+          inputMode="numeric"
+          pattern="[6-9][0-9]{9}"
+          maxLength={10}
+          autoComplete="tel-national"
+          defaultValue={value ?? ''}
+          required
+        />
+      </span>
+    </label>
+  );
+}
+
+export function EnquiryForm({ path, action, submissionId, deleteAccount }) {
   const partner = path === '/partner';
+  const title = deleteAccount ? 'Account deletion request' : partner ? 'Kitchen partner application' : 'Send a message';
+  const submitLabel = deleteAccount ? 'Submit deletion request' : partner ? 'Send application' : 'Send message';
   const [state, formAction, pending] = useActionState(action, {
     errors: [],
     values: {},
     submissionId,
     revision: submissionId,
-  }, path);
+  }, deleteAccount ? accountDeletionUrl : path);
   const { errors, values } = state;
 
   return (
     <form className="form-card" action={formAction}>
-      <h2>{partner ? 'Kitchen partner application' : 'Send a message'}</h2>
+      <h2>{title}</h2>
       <p className="form-note">All fields are required unless marked optional.</p>
       {errors.length > 0 && (
         <div className="form-errors" role="alert">
@@ -39,26 +63,20 @@ export function EnquiryForm({ path, action, submissionId }) {
       </div>
       <Fragment key={state.revision}>
         <Field values={values} name="name" label="Full name" autoComplete="name" maxLength={100} required />
-        <Field values={values} name="email" label="Email address" type="email" autoComplete="email" maxLength={254} required />
-        {partner ? (
+        <Field values={values} name="email" label={deleteAccount ? 'Email for follow-up' : 'Email address'} type="email" autoComplete="email" maxLength={254} required />
+        {(partner || deleteAccount) && (
+          <MobileNumber label={deleteAccount ? 'Mobile number used to sign in' : 'Indian mobile number'} value={values.phone} />
+        )}
+        {deleteAccount ? (
+          <label className="field">
+            Which app is this account for?
+            <select name="app" defaultValue={values.app ?? ''} required>
+              <option value="">Choose an app</option>
+              {accountApps.map((app) => <option key={app}>{app}</option>)}
+            </select>
+          </label>
+        ) : partner ? (
           <>
-            <label className="field">
-              Indian mobile number
-              <span className="phone-field">
-                <span aria-hidden="true">+91</span>
-                <input
-                  name="phone"
-                  type="tel"
-                  aria-label="Indian mobile number, 10 digits after +91"
-                  inputMode="numeric"
-                  pattern="[6-9][0-9]{9}"
-                  maxLength={10}
-                  autoComplete="tel-national"
-                  defaultValue={values.phone ?? ''}
-                  required
-                />
-              </span>
-            </label>
             <Field values={values} name="kitchen" label="Kitchen name (optional)" maxLength={100} />
             <Field values={values} name="locality" label="Locality and city" placeholder="Jubilee Hills, Hyderabad" maxLength={120} required />
             <Field values={values} name="cuisine" label="What do you cook?" maxLength={120} required />
@@ -84,11 +102,14 @@ export function EnquiryForm({ path, action, submissionId }) {
         )}
         <label className="consent">
           <input name="consent" type="checkbox" value="yes" defaultChecked={values.consent === 'yes'} required />
-          <span>I agree that Qavoo can use these details to respond. <Link href="/privacy">Read the privacy notice</Link>.</span>
+          <span>
+            {deleteAccount ? 'I want to request deletion of this account and its associated personal data.' : 'I agree that Qavoo can use these details to respond.'}{' '}
+            <Link href="/privacy">Read the privacy notice</Link>.
+          </span>
         </label>
       </Fragment>
       <button className="button" type="submit" disabled={pending}>
-        {pending ? 'Sending…' : partner ? 'Send application' : 'Send message'}
+        {pending ? 'Sending…' : submitLabel}
       </button>
     </form>
   );

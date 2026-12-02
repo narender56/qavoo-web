@@ -3,26 +3,32 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { submitEnquiry } from '../app/actions';
 import { openSubmissions, submissionIdPattern } from '../lib/submissions.mjs';
+import { accountDeletionUrl } from '../lib/contact-topics.mjs';
 import { EnquiryForm } from './enquiry-form';
 import { Intro } from './intro';
 
-function hasReceipt(path, reference) {
-  if (typeof reference !== 'string' || !submissionIdPattern.test(reference)) return false;
+function getReceipt(path, reference) {
+  if (typeof reference !== 'string' || !submissionIdPattern.test(reference)) return;
   const store = openSubmissions();
   try {
-    return store.has(path, reference);
+    return store.receipt(path, reference);
   } finally {
     store.close();
   }
 }
 
-export function EnquiryPage({ path, reference }) {
+export function EnquiryPage({ path, reference, deleteAccount = false }) {
   const partner = path === '/partner';
-  if (hasReceipt(path, reference)) {
+  const receipt = getReceipt(path, reference);
+  if (receipt) {
     return (
       <div className="wrap readable content-block">
-        <h1>{partner ? 'Application received' : 'Message received'}</h1>
-        <p className="lead">Thanks for getting in touch. Keep this reference for any follow-up.</p>
+        <h1>{receipt.deleteAccount ? 'Account deletion request received' : partner ? 'Application received' : 'Message received'}</h1>
+        <p className="lead">
+          {receipt.deleteAccount
+            ? 'Your account remains active while we verify the request. Keep this reference for follow-up.'
+            : 'Thanks for getting in touch. Keep this reference for any follow-up.'}
+        </p>
         <p className="reference">{reference}</p>
         <Link className="button" href="/">Back to Qavoo</Link>
       </div>
@@ -41,6 +47,20 @@ export function EnquiryPage({ path, reference }) {
             />
             <Image className="form-photo" src="/assets/kitchen.jpg" alt="A home-cooked meal being prepared" width={504} height={504} unoptimized />
           </>
+        ) : deleteAccount ? (
+          <>
+            <Intro
+              kicker="Contact Qavoo"
+              title="Delete your Qavoo account"
+              lead="Use this form to request deletion of your account and its associated personal data."
+            />
+            <section className="office">
+              <h2>What happens next</h2>
+              <p>We’ll follow up to verify ownership before processing your request. Some information may be retained when required by law.</p>
+              <p>Never include a password, UPI PIN or one-time code.</p>
+              <Link href="/contact">Back to Contact Us</Link>
+            </section>
+          </>
         ) : (
           <>
             <Intro
@@ -48,6 +68,11 @@ export function EnquiryPage({ path, reference }) {
               title="How can we help?"
               lead="Tell us about an order, a payment or a question about Qavoo. If it’s about an order, include the order reference if you have it."
             />
+            <section className="office">
+              <h2>Account deletion</h2>
+              <p>Request deletion of your Qavoo or Qavoo Partner account and its associated personal data.</p>
+              <Link href={accountDeletionUrl}>Request account deletion</Link>
+            </section>
             <section className="office" id="office">
               <h2>Office location</h2>
               <p>Qavoo’s launch area is Hyderabad, Telangana, India. An office address for visits has yet to be announced.</p>
@@ -56,7 +81,12 @@ export function EnquiryPage({ path, reference }) {
           </>
         )}
       </div>
-      <EnquiryForm path={path} action={submitEnquiry.bind(null, path)} submissionId={randomUUID()} />
+      <EnquiryForm
+        path={path}
+        deleteAccount={deleteAccount}
+        action={submitEnquiry.bind(null, path, deleteAccount)}
+        submissionId={randomUUID()}
+      />
     </div>
   );
 }

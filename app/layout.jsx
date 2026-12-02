@@ -33,7 +33,9 @@ export default function RootLayout({ children }) {
         <a className="skip" href="#main">Skip to content</a>
         <header className="site-header">
           <div className="wrap masthead">
-            <Image className="wordmark" src="/assets/qavoo-wordmark.png" alt="Qavoo" width={1560} height={456} unoptimized />
+            <Link className="wordmark" href="/" aria-label="Qavoo home">
+              <Image src="/assets/qavoo-wordmark.png" alt="Qavoo" width={1560} height={456} unoptimized />
+            </Link>
           </div>
         </header>
         <main id="main">{children}</main>
