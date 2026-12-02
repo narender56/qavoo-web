@@ -85,6 +85,8 @@ test('renders all public pages with footer navigation and a header wordmark that
     ['/faq', /Frequently asked questions/], ['/contact', /id="office"/],
     ['/partner', /Kitchen partner application/], ['/terms', /Terms and conditions/],
     ['/privacy', /Website privacy notice/],
+    ['/privacy/customer', /Qavoo Customer Privacy Policy/],
+    ['/privacy/partner', /Qavoo Partner Privacy Policy/],
   ];
   for (const [path, content] of pages) {
     const response = await fetch(origin + path);
@@ -105,6 +107,23 @@ test('renders all public pages with footer navigation and a header wordmark that
   assert.equal(image.headers.get('content-type'), 'image/jpeg');
   assert.equal((await fetch(origin + '/missing')).status, 404);
   assert.equal((await fetch(origin + '/.data/submissions.sqlite')).status, 404);
+});
+
+test('publishes separate app privacy policies with privacy and deletion contact options', async () => {
+  for (const [app, title, disclosure] of [
+    ['customer', 'Qavoo Customer Privacy Policy', 'Location and saved addresses'],
+    ['partner', 'Qavoo Partner Privacy Policy', 'Customer information in order requests'],
+  ]) {
+    const response = await fetch(origin + '/privacy/' + app);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    const [, content] = html.match(/<article\b[^>]*>(.*?)<\/article>/s);
+    assert.ok(content.includes('<h1>' + title + '</h1>'));
+    assert.ok(content.includes(disclosure));
+    assert.ok(content.includes('Choose Privacy request') || content.includes('choose Privacy request'));
+    assert.match(content, /href="\/contact"[^>]*>Contact us/);
+    assert.match(content, /href="\/contact\?topic=delete-account"[^>]*>Request account deletion/);
+  }
 });
 
 test('shows clearly labelled price comparisons with matching savings', async () => {

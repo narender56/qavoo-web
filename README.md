@@ -1,6 +1,6 @@
 # Qavoo website
 
-The promotional website uses the Next.js App Router. It includes the homepage, About and Mission, FAQ, Contact and office information, kitchen partner application, draft Terms and Conditions, and a draft website privacy notice.
+The promotional website uses the Next.js App Router. It includes the homepage, About and Mission, FAQ, Contact and office information, kitchen partner application, Terms and Conditions, and separate privacy pages for each app and the website.
 
 ## Run locally
 
@@ -19,7 +19,9 @@ Run `npm run build` and `npm start` on a Node.js host with a persistent filesyst
 
 ## Before launch
 
-Confirm the office street address, legal business and grievance contact details, and public app download links. Have the terms and privacy notice reviewed with the confirmed company and contact details, current policies, and site data retention practices. The Hyderabad map link leads to the city area.
+Confirm the office street address, legal business and grievance contact details, and public app download links. Review the terms and privacy disclosures against the confirmed company, privacy contact, live service providers, and retention and deletion practices. The Hyderabad map link leads to the city area.
+
+The customer app links to `https://qavoo.vercel.app/privacy/customer`, and the partner app links to `https://qavoo.vercel.app/privacy/partner`. Deploy the site and verify both URLs without signing in before adding them to the corresponding Play Console listings. The website forms use the separate notice at `/privacy`.
 
 The apps already accept the approved page URL at build time with `--dart-define=QAVOO_TERMS_URL=https://YOUR-DOMAIN/terms`. Keep using the existing placeholder until the public legal page is approved.
 

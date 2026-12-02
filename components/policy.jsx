@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Intro } from './intro';
+import { accountDeletionUrl } from '../lib/contact-topics.mjs';
 
 export function Policy({ policy }) {
   return (
@@ -8,6 +9,9 @@ export function Policy({ policy }) {
       {policy.sections.map(([title, copy]) => (
         <section key={title}><h2>{title}</h2><p>{copy}</p></section>
       ))}
+      {policy.accountDeletion && (
+        <p><Link href={accountDeletionUrl}>Request account deletion</Link></p>
+      )}
       <Link className="button button-outline" href="/contact">Contact us</Link>
     </article>
   );
