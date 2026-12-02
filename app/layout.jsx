@@ -1,5 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import { accountDeletionUrl } from '../lib/contact-topics.mjs';
 import './globals.css';
 
 export const metadata = {
@@ -18,6 +19,7 @@ const footerGroups = [
   ['Help', [
     ['/faq', 'FAQ'],
     ['/contact', 'Contact us'],
+    [accountDeletionUrl, 'Request account deletion'],
     ['/contact#office', 'Office location'],
   ]],
   ['Legal', [

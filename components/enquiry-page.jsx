@@ -63,16 +63,17 @@ export function EnquiryPage({ path, reference, deleteAccount = false }) {
           </>
         ) : (
           <>
-            <Intro
-              kicker="Contact Qavoo"
-              title="How can we help?"
-              lead="Tell us about an order, a payment or a question about Qavoo. If it’s about an order, include the order reference if you have it."
-            />
-            <section className="office">
-              <h2>Account deletion</h2>
-              <p>Request deletion of your Qavoo or Qavoo Partner account and its associated personal data.</p>
-              <Link href={accountDeletionUrl}>Request account deletion</Link>
+            <h1>Contact us</h1>
+            <section className="contact-deletion" aria-labelledby="account-deletion">
+              <h2 id="account-deletion">Delete your account</h2>
+              <Link className="button" href={accountDeletionUrl}>Request account deletion</Link>
+              <p>Use this form for Qavoo or Qavoo Partner. In the Qavoo Customer app, open <strong>Your account</strong> and tap <strong>Request account deletion</strong>.</p>
             </section>
+            <p className="lead">
+              For orders, payments, or other questions, use the contact form or email{' '}
+              <a href="mailto:qvaooapp@gamil.com">qvaooapp@gamil.com</a>.
+              {' '}Include your order reference if you have it.
+            </p>
             <section className="office" id="office">
               <h2>Office location</h2>
               <p>Qavoo’s launch area is Hyderabad, Telangana, India. An office address for visits has yet to be announced.</p>

@@ -99,6 +99,7 @@ test('renders all public pages with footer navigation and a header wordmark that
     const [, footer] = html.match(/<footer\b[^>]*>(.*?)<\/footer>/s);
     for (const [destination] of pages) assert.ok(footer.includes(`href="${destination}"`));
     assert.match(footer, /href="\/contact#office"/);
+    assert.match(footer, /href="\/contact\?topic=delete-account"[^>]*>Request account deletion/);
   }
   const image = await fetch(origin + '/assets/hyderabad-biryani-hero.jpg', { method: 'HEAD' });
   assert.equal(image.headers.get('content-type'), 'image/jpeg');
@@ -106,9 +107,29 @@ test('renders all public pages with footer navigation and a header wordmark that
   assert.equal((await fetch(origin + '/.data/submissions.sqlite')).status, 404);
 });
 
+test('shows clearly labelled price comparisons with matching savings', async () => {
+  const homepage = await fetch(origin);
+  const html = await homepage.text();
+  assert.match(html, /Hypothetical prices for comparable portions before fees and taxes/);
+  const cards = [...html.matchAll(/<details class="price-example">(.*?)<\/details>/gs)];
+  assert.equal(cards.length, 3);
+  for (const [index, [elsewhere, qavoo, savings]] of [[100, 90, 10], [280, 210, 25], [250, 175, 30]].entries()) {
+    const [, card] = cards[index];
+    const [, summary, result] = card.match(/<summary[^>]*>(.*?)<\/summary>(.*)/s);
+    assert.ok(summary.includes(`₹${elsewhere}`));
+    assert.match(summary, /Show Qavoo example/);
+    assert.ok(result.includes(`₹${qavoo}`));
+    assert.ok(result.includes(`${savings}% less in this example`));
+  }
+});
+
 test('accepts account deletion requests through a direct Contact Us link', async () => {
   const contact = await fetch(origin + '/contact');
-  assert.match(await contact.text(), /href="\/contact\?topic=delete-account"[^>]*>Request account deletion/);
+  const contactHtml = await contact.text();
+  assert.match(contactHtml, /href="mailto:qvaooapp@gamil\.com">qvaooapp@gamil\.com<\/a>/);
+  const [, callout] = contactHtml.match(/<section class="contact-deletion"[^>]*>(.*?)<\/section>/s);
+  assert.match(callout, /href="\/contact\?topic=delete-account"[^>]*>Request account deletion/);
+  assert.match(callout, /<strong>Your account<\/strong>/);
 
   const path = '/contact?topic=delete-account';
   const body = await nativeForm(path, {
