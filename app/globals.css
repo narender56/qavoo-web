@@ -56,6 +56,11 @@ body:has(.home-hero) .site-header { position: absolute; z-index: 1; inset: 0 0 a
 .home-hero .eyebrow { color: #fff3ef; }
 .home-hero .lead { color: #fff3ef; max-width: 28rem; }
 .home-hero a:focus-visible { outline-color: white; }
+.app-store-links { display: flex; flex-wrap: wrap; gap: .65rem; margin: 1.65rem 0 0; padding: 0; list-style: none; }
+.app-store-badge { display: flex; flex-direction: column; justify-content: center; min-width: 8.6rem; min-height: 3.25rem; padding: .38rem .8rem; border: 1px solid #fff9; border-radius: .65rem; background: #101013; color: white; text-decoration: none; }
+.app-store-caption { color: #eee6e7; font-size: .73rem; font-weight: 650; line-height: 1.35; }
+.app-store-name { font-size: 1.12rem; font-weight: 800; line-height: 1.25; }
+a.app-store-badge:hover { border-color: white; background: #2c262a; color: white; }
 .home-hero .button { min-height: 3.25rem; padding-inline: 1.35rem; }
 .home-hero .button-hero-secondary { color: white; background: #290f1980; border-color: #fff9; }
 .home-hero .button-hero-secondary:hover { color: var(--header); background: white; }

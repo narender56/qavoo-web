@@ -1,5 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import { AppStoreLinks } from '../components/app-store-links';
 import { Intro } from '../components/intro';
 import { MealPriceExamples } from '../components/meal-price-examples';
 
@@ -21,6 +22,7 @@ export default function HomePage() {
               title={<>Home-cooked food.<br /><em>Made nearby.</em></>}
               lead="Order from neighbourhood kitchens at the menu prices they set. See fees and taxes before you send your request."
             />
+            <AppStoreLinks />
             <div className="actions">
               <a className="button" href="#prices">Compare example prices</a>
               <Link className="button button-hero-secondary" href="/partner">Cook with us</Link>

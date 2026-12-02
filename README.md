@@ -25,6 +25,8 @@ The customer app links to `https://qavoo.vercel.app/privacy/customer`, and the p
 
 The apps already accept the approved page URL at build time with `--dart-define=QAVOO_TERMS_URL=https://YOUR-DOMAIN/terms`. Keep using the existing placeholder until the public legal page is approved.
 
+Set `QAVOO_GOOGLE_PLAY_URL` and `QAVOO_APP_STORE_URL` to the public listings for the customer app, then rebuild the site. Each store shows “Coming soon” until its listing URL is configured.
+
 ## Account deletion requests
 
 The public deletion request URL is `https://YOUR-DOMAIN/contact?topic=delete-account` once deployed. Contact Us also links directly to the form. It accepts requests for Qavoo and Qavoo Partner and assigns each request a reference.

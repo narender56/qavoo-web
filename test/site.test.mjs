@@ -126,6 +126,27 @@ test('publishes separate app privacy policies with privacy and deletion contact 
   }
 });
 
+test('shows download links only for configured app stores', async () => {
+  const homepage = await fetch(origin);
+  const html = await homepage.text();
+  const [, badges] = html.match(/<ul class="app-store-links"[^>]*>(.*?)<\/ul>/s);
+  const entries = [...badges.matchAll(/<li>(.*?)<\/li>/gs)].map(([, entry]) => entry);
+  assert.equal(entries.length, 2);
+  for (const [index, [name, url]] of [
+    ['Google Play', process.env.QAVOO_GOOGLE_PLAY_URL],
+    ['App Store', process.env.QAVOO_APP_STORE_URL],
+  ].entries()) {
+    assert.ok(entries[index].includes(name));
+    if (url) {
+      assert.equal(decode(entries[index].match(/href="([^"]*)"/)[1]), url);
+      assert.match(entries[index], /Download on/);
+    } else {
+      assert.match(entries[index], /Coming soon on/);
+      assert.doesNotMatch(entries[index], /<a\b/);
+    }
+  }
+});
+
 test('shows clearly labelled price comparisons with matching savings', async () => {
   const homepage = await fetch(origin);
   const html = await homepage.text();
@@ -145,7 +166,7 @@ test('shows clearly labelled price comparisons with matching savings', async () 
 test('accepts account deletion requests through a direct Contact Us link', async () => {
   const contact = await fetch(origin + '/contact');
   const contactHtml = await contact.text();
-  assert.match(contactHtml, /href="mailto:qvaooapp@gamil\.com">qvaooapp@gamil\.com<\/a>/);
+  assert.match(contactHtml, /href="mailto:qavooapp@gmail\.com">qavooapp@gmail\.com<\/a>/);
   const [, callout] = contactHtml.match(/<section class="contact-deletion"[^>]*>(.*?)<\/section>/s);
   assert.match(callout, /href="\/contact\?topic=delete-account"[^>]*>Request account deletion/);
   assert.match(callout, /<strong>Your account<\/strong>/);

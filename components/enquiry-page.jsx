@@ -71,7 +71,7 @@ export function EnquiryPage({ path, reference, deleteAccount = false }) {
             </section>
             <p className="lead">
               For orders, payments, or other questions, use the contact form or email{' '}
-              <a href="mailto:qvaooapp@gamil.com">qvaooapp@gamil.com</a>.
+              <a href="mailto:qavooapp@gmail.com">qavooapp@gmail.com</a>.
               {' '}Include your order reference if you have it.
             </p>
             <section className="office" id="office">
