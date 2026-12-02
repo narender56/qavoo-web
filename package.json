@@ -1,0 +1,20 @@
+{
+  "name": "qavoo-website",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 --port 4177",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port 4177",
+    "test": "node --test",
+    "submissions": "node scripts/list-submissions.mjs"
+  },
+  "dependencies": {
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

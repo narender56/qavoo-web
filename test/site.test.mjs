@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { after, before, test } from 'node:test';
+import { openSubmissions } from '../lib/submissions.mjs';
+
+let server;
+let origin;
+let testDirectory;
+let databasePath;
+
+before(async () => {
+  testDirectory = await mkdtemp(join(tmpdir(), 'qavoo-website-'));
+  databasePath = join(testDirectory, 'inbox.sqlite');
+
+  const probe = createServer().listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const { port } = probe.address();
+  await new Promise((resolve) => probe.close(resolve));
+
+  const next = fileURLToPath(new URL('../node_modules/next/dist/bin/next', import.meta.url));
+  origin = `http://127.0.0.1:${port}`;
+  server = spawn(process.execPath, [next, 'start', '--hostname', '127.0.0.1', '--port', String(port)], {
+    cwd: fileURLToPath(new URL('../', import.meta.url)),
+    env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1', QAVOO_WEBSITE_DB: databasePath },
+  });
+  let diagnostics = '';
+  for (const stream of [server.stdout, server.stderr]) {
+    stream.on('data', (chunk) => { diagnostics += chunk; });
+  }
+  for (let attempt = 0; attempt < 60 && server.exitCode === null; attempt++) {
+    const ready = await fetch(origin).catch(() => null);
+    if (ready?.ok) return;
+    await delay(100);
+  }
+  throw new Error(`Next.js did not start. Run npm run build first.\n${diagnostics}`);
+});
+
+after(async () => {
+  if (server?.exitCode === null) {
+    server.kill();
+    await once(server, 'exit');
+  }
+  if (testDirectory) await rm(testDirectory, { recursive: true, force: true });
+});
+
+const entities = { amp: '&', lt: '<', gt: '>', quot: '"', '#x27': "'" };
+const decode = (value) => value.replace(/&(amp|lt|gt|quot|#x27);/g, (_, entity) => entities[entity]);
+
+async function nativeForm(path, values) {
+  const page = await fetch(origin + path);
+  const html = await page.text();
+  const [, form] = html.match(/<form\b[^>]*>(.*?)<\/form>/s);
+  const body = new FormData();
+  for (const [input] of form.matchAll(/<input\b[^>]*>/g)) {
+    if (!input.includes('type="hidden"')) continue;
+    const name = input.match(/ name="([^"]*)"/)?.[1];
+    const value = input.match(/ value="([^"]*)"/)?.[1] ?? '';
+    if (name) body.append(decode(name), decode(value));
+  }
+  assert.ok(body.get('submissionId'));
+  assert.ok([...body.keys()].some((key) => key.startsWith('$ACTION_')));
+  for (const [name, value] of Object.entries(values)) body.set(name, value);
+  return body;
+}
+
+function submit(path, body, requestOrigin = origin) {
+  return fetch(origin + path, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { Origin: requestOrigin },
+    body,
+  });
+}
+
+test('renders all public pages with navigation in the footer and a plain header wordmark', async () => {
+  const pages = [
+    ['/', /Home-cooked food\./], ['/about', /Our mission/],
+    ['/faq', /Frequently asked questions/], ['/contact', /id="office"/],
+    ['/partner', /Kitchen partner application/], ['/terms', /Terms and conditions/],
+    ['/privacy', /Website privacy notice/],
+  ];
+  for (const [path, content] of pages) {
+    const response = await fetch(origin + path);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, content);
+    const [, header] = html.match(/<header\b[^>]*>(.*?)<\/header>/s);
+    assert.match(header, /alt="Qavoo"/);
+    assert.doesNotMatch(header, /<(?:a|nav)\b/);
+    const [, footer] = html.match(/<footer\b[^>]*>(.*?)<\/footer>/s);
+    for (const [destination] of pages) assert.ok(footer.includes(`href="${destination}"`));
+    assert.match(footer, /href="\/contact#office"/);
+  }
+  const image = await fetch(origin + '/assets/hyderabad-biryani-hero.jpg', { method: 'HEAD' });
+  assert.equal(image.headers.get('content-type'), 'image/jpeg');
+  assert.equal((await fetch(origin + '/missing')).status, 404);
+  assert.equal((await fetch(origin + '/.data/submissions.sqlite')).status, 404);
+});
+
+test('rejects invalid details and unsafe origins without persisting forms', async () => {
+  const body = await nativeForm('/partner', {
+    name: '<Test name>', email: 'wrong', phone: '12345',
+    locality: 'Hyderabad', cuisine: 'Test dishes',
+  });
+  const invalid = await submit('/partner', body);
+  const html = await invalid.text();
+  assert.match(html, /10-digit Indian mobile/);
+  assert.match(html, /valid email/);
+  assert.match(html, /Confirm that/);
+  assert.match(html, /&lt;Test name&gt;/);
+  const crossOrigin = await submit('/partner', body, 'https://other.invalid');
+  assert.ok(crossOrigin.status >= 400);
+  const store = openSubmissions(databasePath);
+  try {
+    assert.equal(store.has('/partner', body.get('submissionId')), false);
+  } finally {
+    store.close();
+  }
+});
+
+test('persists contact and partner requests and keeps retries idempotent', async () => {
+  const forms = [
+    ['/partner', 'Application received', {
+      phone: '9876543210', kitchen: 'Test Kitchen', locality: 'Hyderabad', cuisine: 'Test dishes',
+    }],
+    ['/contact', 'Message received', { topic: 'Order or payment', message: 'Synthetic testing message' }],
+  ];
+  for (const [path, receiptHeading, details] of forms) {
+    const body = await nativeForm(path, {
+      name: 'Test visitor', email: 'qa@example.invalid', consent: 'yes', ...details,
+    });
+    const response = await submit(path, body);
+    assert.equal(response.status, 303);
+    const receiptUrl = response.headers.get('location');
+    const receipt = await fetch(new URL(receiptUrl, origin));
+    const receiptText = await receipt.text();
+    assert.match(receiptText, new RegExp(receiptHeading));
+    assert.ok(!receiptText.includes(body.get('email')));
+    body.set('name', 'Changed retry');
+    const retry = await submit(path, body);
+    assert.equal(retry.headers.get('location'), receiptUrl);
+    const store = openSubmissions(databasePath);
+    try {
+      const records = store.list().filter((entry) => entry.id === body.get('submissionId'));
+      assert.equal(records.length, 1);
+      assert.equal(records[0].fields.name, 'Test visitor');
+    } finally {
+      store.close();
+    }
+  }
+});
+
+test('excludes the local enquiry database from production traces', async () => {
+  for (const route of ['contact', 'partner']) {
+    const url = new URL(`../.next/server/app/${route}/page.js.nft.json`, import.meta.url);
+    const trace = JSON.parse(await readFile(url, 'utf8'));
+    assert.ok(trace.files.every((path) => !path.includes('/.data/')));
+  }
+});

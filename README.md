@@ -1,0 +1,30 @@
+# Qavoo website
+
+The promotional website uses the Next.js App Router. It includes the homepage, About and Mission, FAQ, Contact and office information, kitchen partner application, draft Terms and Conditions, and a draft website privacy notice.
+
+## Run locally
+
+Requires Node.js 22.13 or later. Run these commands from this directory.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [the local website](http://127.0.0.1:4177). Run `npm run build && npm test` to check the production build and forms. Use `npm run submissions` from the server workspace to read contact messages and partner applications. The command displays submitted contact details, so run it in a private terminal.
+
+## Hosting notes
+
+Run `npm run build` and `npm start` on a Node.js host with a persistent filesystem. The start script binds to loopback on port 4177. Set `QAVOO_WEBSITE_DB` to a private, persistent filesystem path or use the default `.data/submissions.sqlite`. An HTTPS reverse proxy should preserve the external host so Next.js can validate the origin of form submissions. The contact and partner forms use Server Actions and keep their records in SQLite.
+
+## Before launch
+
+Confirm the office street address, legal business and grievance contact details, and public app download links. Have the terms and privacy notice reviewed with the confirmed company and contact details, current policies, and site data retention practices. The Hyderabad map link leads to the city area.
+
+The apps already accept the approved page URL at build time with `--dart-define=QAVOO_TERMS_URL=https://YOUR-DOMAIN/terms`. Keep using the existing placeholder until the public legal page is approved.
+
+## Homepage image
+
+`public/assets/hyderabad-biryani-hero.jpg` was generated with the built-in ImageGen tool.
+
+> Use case: ads-marketing. Asset type: full-bleed wide landing page hero photograph for an Indian home-cooked food marketplace. Wide cinematic landscape frame. A generous hand-thrown dark clay bowl of real Hyderabad vegetable biryani dominates the right half, long amber basmati grains, fresh mint, crisp fried onions, softly lit appetizing texture. A small stainless cup of cucumber raita and a folded linen napkin glimpse at the edge, with the lived-in warmth of a contemporary Hyderabad home kitchen. View from a slightly elevated 35 degree angle, tight editorial photography, natural shallow depth of field, low warm side light, restrained deep red and clay tones. Keep the left half visually quiet and dark warm charcoal/chili red with dark immaterial tabletop shadow, creating clear negative space for separate white website copy. On a vertical center crop the rice bowl and kitchen texture are still recognizable. Authentic delicious food texture and real photography. Full-bleed, no borders, no text, no marks, no logo, no watermark.
