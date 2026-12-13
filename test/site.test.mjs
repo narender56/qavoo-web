@@ -84,6 +84,7 @@ test('renders all public pages with footer navigation and a header wordmark that
     ['/', /Home-cooked food\./], ['/about', /Our mission/],
     ['/faq', /Frequently asked questions/], ['/contact', /id="office"/],
     ['/partner', /Kitchen partner application/], ['/terms', /Terms and conditions/],
+    ['/partner/payment-terms', /Partner payment and settlement terms/],
     ['/privacy', /Website privacy notice/],
     ['/privacy/customer', /Qavoo Customer Privacy Policy/],
     ['/privacy/partner', /Qavoo Partner Privacy Policy/],
@@ -107,6 +108,20 @@ test('renders all public pages with footer navigation and a header wordmark that
   assert.equal(image.headers.get('content-type'), 'image/jpeg');
   assert.equal((await fetch(origin + '/missing')).status, 404);
   assert.equal((await fetch(origin + '/.data/submissions.sqlite')).status, 404);
+});
+
+test('explains monthly settlements in partner terms and the FAQ', async () => {
+  const terms = await (await fetch(origin + '/partner/payment-terms')).text();
+  const faq = await (await fetch(origin + '/faq')).text();
+  assert.match(terms, /first calendar day of each month/);
+  assert.match(terms, /href="\/faq#partner-settlements"/);
+  assert.match(faq, /id="partner-settlements"/);
+  assert.match(faq, /first calendar day of each month/);
+  assert.match(faq, /href="\/partner\/payment-terms"/);
+  const [, legal] = faq.match(/<section id="legal-and-help">(.*?)<\/section>/s);
+  assert.match(legal, /href="\/privacy\/customer"/);
+  assert.match(legal, /href="\/privacy\/partner"/);
+  assert.match(legal, /href="\/contact\?topic=delete-account"/);
 });
 
 test('publishes separate app privacy policies with privacy and deletion contact options', async () => {
@@ -169,7 +184,9 @@ test('accepts account deletion requests through a direct Contact Us link', async
   assert.match(contactHtml, /href="mailto:qavooapp@gmail\.com">qavooapp@gmail\.com<\/a>/);
   const [, callout] = contactHtml.match(/<section class="contact-deletion"[^>]*>(.*?)<\/section>/s);
   assert.match(callout, /href="\/contact\?topic=delete-account"[^>]*>Request account deletion/);
-  assert.match(callout, /<strong>Your account<\/strong>/);
+  assert.match(callout, /<strong>Settings<\/strong>/);
+  const privacyForm = await fetch(origin + '/contact?topic=privacy-request');
+  assert.match(await privacyForm.text(), /<option selected="">Privacy request<\/option>/);
 
   const path = '/contact?topic=delete-account';
   const body = await nativeForm(path, {

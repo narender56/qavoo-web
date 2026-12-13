@@ -24,6 +24,7 @@ const footerGroups = [
   ]],
   ['Legal', [
     ['/terms', 'Terms and conditions'],
+    ['/partner/payment-terms', 'Partner payment terms'],
     ['/privacy/customer', 'Qavoo Customer Privacy Policy'],
     ['/privacy/partner', 'Qavoo Partner Privacy Policy'],
     ['/privacy', 'Website privacy notice'],

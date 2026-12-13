@@ -17,7 +17,7 @@ function getReceipt(path, reference) {
   }
 }
 
-export function EnquiryPage({ path, reference, deleteAccount = false }) {
+export function EnquiryPage({ path, reference, deleteAccount = false, initialTopic }) {
   const partner = path === '/partner';
   const receipt = getReceipt(path, reference);
   if (receipt) {
@@ -67,7 +67,7 @@ export function EnquiryPage({ path, reference, deleteAccount = false }) {
             <section className="contact-deletion" aria-labelledby="account-deletion">
               <h2 id="account-deletion">Delete your account</h2>
               <Link className="button" href={accountDeletionUrl}>Request account deletion</Link>
-              <p>Use this form for Qavoo or Qavoo Partner. In the Qavoo Customer app, open <strong>Your account</strong> and tap <strong>Request account deletion</strong>.</p>
+              <p>Use this form for Qavoo or Qavoo Partner. In either app, open <strong>Settings</strong> from your profile and tap <strong>Request account deletion</strong>.</p>
             </section>
             <p className="lead">
               For orders, payments, or other questions, use the contact form or email{' '}
@@ -85,6 +85,7 @@ export function EnquiryPage({ path, reference, deleteAccount = false }) {
       <EnquiryForm
         path={path}
         deleteAccount={deleteAccount}
+        initialTopic={initialTopic}
         action={submitEnquiry.bind(null, path, deleteAccount)}
         submissionId={randomUUID()}
       />

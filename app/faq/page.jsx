@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Intro } from '../../components/intro';
+import { accountDeletionUrl } from '../../lib/contact-topics.mjs';
 
 export const metadata = { title: 'Frequently asked questions' };
 
@@ -12,6 +13,12 @@ const questions = [
   ['How do I become a kitchen partner?', 'Send an application with your locality and the food you cook. Applying does not list your kitchen or take it live.'],
 ];
 
+const settlementQuestions = [
+  ['When do kitchens get paid?', 'Qavoo schedules each kitchen’s eligible balance for settlement on the first calendar day of each month in the kitchen’s local time. Your bank or payment provider determines when the money arrives.'],
+  ['Why is an order missing from my payout?', 'An order needs a confirmed payment and completed delivery or pickup. Unresolved disputes and orders still within the cancellation window can delay eligibility. Fully refunded orders are excluded. An order that becomes eligible after the payout is calculated carries forward.'],
+  ['Where do I see my next settlement and past payouts?', 'In Qavoo Partner, open Payments. The next scheduled date appears above the earnings for your kitchen. Open Payout history and tap a payout to see its status, included orders, and any refund deductions.'],
+];
+
 export default function FAQPage() {
   return (
     <div className="wrap readable content-block">
@@ -21,7 +28,25 @@ export default function FAQPage() {
           <details key={question}><summary>{question}</summary><p>{answer}</p></details>
         ))}
       </div>
+      <section id="partner-settlements">
+        <h2>Kitchen partner settlements</h2>
+        <div className="faq-list">
+          {settlementQuestions.map(([question, answer]) => (
+            <details key={question}><summary>{question}</summary><p>{answer}</p></details>
+          ))}
+        </div>
+        <p><Link href="/partner/payment-terms">Read the partner payment and settlement terms</Link></p>
+      </section>
       <Link className="button button-outline" href="/contact">Contact us</Link>
+      <section id="legal-and-help">
+        <h2>Legal &amp; help</h2>
+        <p>In Qavoo or Qavoo Partner, open your profile, then Settings and Legal &amp; help to request account deletion.</p>
+        <ul>
+          <li><Link href="/privacy/customer">Qavoo privacy policy</Link></li>
+          <li><Link href="/privacy/partner">Qavoo Partner privacy policy</Link></li>
+          <li><Link href={accountDeletionUrl}>Request account deletion</Link></li>
+        </ul>
+      </section>
     </div>
   );
 }

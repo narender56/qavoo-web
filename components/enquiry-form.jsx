@@ -35,13 +35,13 @@ function MobileNumber({ label, value }) {
   );
 }
 
-export function EnquiryForm({ path, action, submissionId, deleteAccount }) {
+export function EnquiryForm({ path, action, submissionId, deleteAccount, initialTopic }) {
   const partner = path === '/partner';
   const title = deleteAccount ? 'Account deletion request' : partner ? 'Kitchen partner application' : 'Send a message';
   const submitLabel = deleteAccount ? 'Submit deletion request' : partner ? 'Send application' : 'Send message';
   const [state, formAction, pending] = useActionState(action, {
     errors: [],
-    values: {},
+    values: initialTopic ? { topic: initialTopic } : {},
     submissionId,
     revision: submissionId,
   }, deleteAccount ? accountDeletionUrl : path);
