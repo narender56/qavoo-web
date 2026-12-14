@@ -26,7 +26,7 @@ export default function AboutPage() {
           <h3>For the people who cook</h3>
           <p>Plan your menu around the dishes you do best. You decide when to take requests and whether you can offer delivery.</p>
           <h3>For the people who order</h3>
-          <p>Know who’s making your meal, see the price and pickup or delivery options, and pay only after the kitchen accepts.</p>
+          <p>Know who’s making your meal, see your total and pickup or kitchen delivery options, and follow your order in the app after paying by UPI.</p>
           <Link className="button" href="/partner">Partner with us</Link>
         </div>
       </section>

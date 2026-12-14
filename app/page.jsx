@@ -6,8 +6,8 @@ import { MealPriceExamples } from '../components/meal-price-examples';
 
 const steps = [
   ['Find a kitchen nearby', 'Set your location and see which kitchens serve your neighbourhood.'],
-  ['Send an order request', 'Pick your dishes and choose pickup or kitchen delivery where available.'],
-  ['Pay after acceptance', 'Once the kitchen accepts, pay by UPI in the app to confirm your order.'],
+  ['Choose your meal', 'Pick your dishes and choose pickup or delivery by the kitchen where available.'],
+  ['Pay by UPI', 'The kitchen receives your order after payment succeeds. Follow confirmation and progress in the app.'],
 ];
 
 export default function HomePage() {
@@ -20,7 +20,7 @@ export default function HomePage() {
             <Intro
               kicker="Starting in Hyderabad"
               title={<>Home-cooked food.<br /><em>Made nearby.</em></>}
-              lead="Order from neighbourhood kitchens at the menu prices they set. See fees and taxes before you send your request."
+              lead="Order from neighbourhood kitchens at the menu prices they set. See fees and taxes before you pay."
             />
             <AppStoreLinks />
             <div className="actions">

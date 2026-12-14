@@ -110,15 +110,28 @@ test('renders all public pages with footer navigation and a header wordmark that
   assert.equal((await fetch(origin + '/.data/submissions.sqlite')).status, 404);
 });
 
-test('customer terms and FAQ agree on paid orders and automatic refunds', async () => {
+test('ordering pages explain payment first and agree on cancellations and refunds', async () => {
+  for (const path of ['/', '/about', '/terms', '/faq']) {
+    const page = await (await fetch(origin + path)).text();
+    assert.match(page, /pay by UPI|paying by UPI/i);
+    assert.doesNotMatch(page, /pay after acceptance|pay only after the kitchen accepts/i);
+  }
   for (const path of ['/terms', '/faq']) {
     const page = await (await fetch(origin + path)).text();
-    assert.match(page, /cannot cancel/);
+    assert.match(page, /after payment succeeds, the kitchen either confirms automatically or reviews and accepts the order/i);
+    assert.match(page, /10 minutes from receiving the paid order. After that, the order expires and Qavoo automatically requests a full refund/);
+    assert.match(page, /first 30 seconds after payment succeeds/);
+    assert.match(page, /start preparing after that window closes/);
     assert.match(page, /automatically requests a full refund/);
     assert.match(page, /within 72 hours/);
     assert.match(page, /bank.*longer/i);
-    assert.doesNotMatch(page, /30[- ]second|cancellation window/i);
+    assert.match(page, /the kitchen handles delivery/i);
   }
+  const partner = await (await fetch(origin + '/partner/payment-terms')).text();
+  assert.match(partner, /receive orders after payment succeeds/);
+  assert.match(partner, /10 minutes from receiving the paid order before it expires/);
+  assert.match(partner, /30-second cancellation window closes/);
+  assert.match(partner, /reason.*automatically requests a full refund/i);
 });
 
 test('explains rounding and the kitchen share consistently', async () => {

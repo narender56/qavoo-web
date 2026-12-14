@@ -6,11 +6,11 @@ export const metadata = { title: 'Frequently asked questions' };
 
 const questions = [
   ['Where is Qavoo available?', 'Qavoo is starting in Hyderabad. Set your location in the app to see any kitchens that serve your area.'],
-  ['When is my order confirmed?', 'You send an order request first. If the kitchen accepts, pay by UPI in the app. Your order is confirmed after payment succeeds.'],
-  ['Can I cancel an order?', 'You can cancel an unpaid request, including after the kitchen accepts it. Once you pay, you cannot cancel. For a problem with a paid order, contact us with your order number.'],
-  ['What if the kitchen cancels?', 'Open the order to see the kitchen’s reason. If you paid, Qavoo automatically requests a full refund to your original payment method. Our target is to process it within 72 hours. Your bank may take longer to credit it. Check the order for updates or contact support if it is delayed.'],
+  ['When is my order confirmed?', 'Pay by UPI at checkout. After payment succeeds, the kitchen either confirms automatically or reviews and accepts the order. If the kitchen needs to confirm manually, it has 10 minutes from receiving the paid order. After that, the order expires and Qavoo automatically requests a full refund.'],
+  ['Can I cancel an order?', 'You can cancel for a full refund during the first 30 seconds after payment succeeds, even if the order confirms automatically. The kitchen can start preparing after that window closes. If there is a problem after the window closes, report an issue from your order.'],
+  ['What if the kitchen declines or cancels?', 'If the kitchen declines or cancels because it cannot fulfil your order, Qavoo automatically requests a full refund to your original payment method. Check your order for the reason and refund updates. Our target is to process the refund within 72 hours of initiation. Your bank may take longer to credit it.'],
   ['How does Qavoo round my bill?', 'After tax and fees, we round the total once to the nearest rupee. Below 50 paise we round down. At 50 paise or more we round up. ₹263.45 becomes ₹263, while ₹263.50 and ₹263.80 both become ₹264. Checkout shows the adjustment before you order.'],
-  ['Do all kitchens deliver?', 'Delivery depends on the kitchen and your address. The app shows delivery where it is offered. Some kitchens are pickup only.'],
+  ['Do all kitchens deliver?', 'The kitchen handles delivery when it offers it for your address. Some kitchens offer pickup only. The app shows the options for your order.'],
   ['Can I ask about ingredients or allergies?', 'Check the dish description and ask the kitchen before ordering if you need to verify an ingredient or how a dish is prepared.'],
   ['How do I become a kitchen partner?', 'Send an application with your locality and the food you cook. Applying does not list your kitchen or take it live.'],
 ];
