@@ -110,6 +110,30 @@ test('renders all public pages with footer navigation and a header wordmark that
   assert.equal((await fetch(origin + '/.data/submissions.sqlite')).status, 404);
 });
 
+test('customer terms and FAQ agree on paid orders and automatic refunds', async () => {
+  for (const path of ['/terms', '/faq']) {
+    const page = await (await fetch(origin + path)).text();
+    assert.match(page, /cannot cancel/);
+    assert.match(page, /automatically requests a full refund/);
+    assert.match(page, /within 72 hours/);
+    assert.match(page, /bank.*longer/i);
+    assert.doesNotMatch(page, /30[- ]second|cancellation window/i);
+  }
+});
+
+test('explains rounding and the kitchen share consistently', async () => {
+  for (const path of ['/terms', '/faq', '/partner/payment-terms']) {
+    const page = await (await fetch(origin + path)).text();
+    assert.match(page, /nearest rupee/);
+    assert.match(page, /50 paise or more/);
+    assert.match(page, /Qavoo receives/);
+    assert.doesNotMatch(page, /round-off discount/);
+  }
+  const terms = await (await fetch(origin + '/partner/payment-terms')).text();
+  assert.match(terms, /earnings decrease by ₹0.45/);
+  assert.match(terms, /Qavoo receives ₹0.20 on top of the platform fee/);
+});
+
 test('explains monthly settlements in partner terms and the FAQ', async () => {
   const terms = await (await fetch(origin + '/partner/payment-terms')).text();
   const faq = await (await fetch(origin + '/faq')).text();
