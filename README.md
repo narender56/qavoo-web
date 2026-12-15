@@ -54,3 +54,9 @@ In `/admin`, **Customers** shows masked accounts, notices, independent ban and a
 `public/assets/hyderabad-biryani-hero.jpg` was generated with the built-in ImageGen tool.
 
 > Use case: ads-marketing. Asset type: full-bleed wide landing page hero photograph for an Indian home-cooked food marketplace. Wide cinematic landscape frame. A generous hand-thrown dark clay bowl of real Hyderabad vegetable biryani dominates the right half, long amber basmati grains, fresh mint, crisp fried onions, softly lit appetizing texture. A small stainless cup of cucumber raita and a folded linen napkin glimpse at the edge, with the lived-in warmth of a contemporary Hyderabad home kitchen. View from a slightly elevated 35 degree angle, tight editorial photography, natural shallow depth of field, low warm side light, restrained deep red and clay tones. Keep the left half visually quiet and dark warm charcoal/chili red with dark immaterial tabletop shadow, creating clear negative space for separate white website copy. On a vertical center crop the rice bowl and kitchen texture are still recognizable. Authentic delicious food texture and real photography. Full-bleed, no borders, no text, no marks, no logo, no watermark.
+
+## Local order monitor
+
+The **Orders** tab requires both operations and order access for the same kitchen. Search by exact order ID, kitchen name or visible provider reference. The list and selected record refresh every 15 seconds while the tab is visible. Staff can pause updates and refresh manually. Payment, location, support and dispute details depend on staff access.
+
+With both support read and management access, use **Report an exception** to preview a private note on a linked customer case. Repeating the same submission uses the same request ID while the draft remains open. Use the Support desk for customer replies. Staff cannot confirm, cancel, complete or refund orders from this screen.

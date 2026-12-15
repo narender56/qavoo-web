@@ -55,14 +55,14 @@ export function usePreviewButton(preview) {
   return button;
 }
 
-export function Confirm({ busy, onCancel, onSave, summary, children, danger = false, label = 'Confirm change' }) {
+export function Confirm({ busy, blocked = false, onCancel, onSave, summary, children, danger = false, label = 'Confirm change' }) {
   const heading = useRef(null);
   useEffect(() => { heading.current?.focus(); }, []);
   return <section className="desk-confirm">
     <h3 ref={heading} tabIndex={-1}>{summary}</h3>
     {children}
     <div className="desk-actions">
-      <button className={danger ? 'negative' : 'primary'} type="button" disabled={busy} onClick={onSave}>{busy ? 'Saving…' : label}</button>
+      <button className={danger ? 'negative' : 'primary'} type="button" disabled={busy || blocked} onClick={onSave}>{busy ? 'Saving…' : label}</button>
       <button type="button" disabled={busy} onClick={onCancel}>Edit</button>
     </div>
   </section>;

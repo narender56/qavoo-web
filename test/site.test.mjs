@@ -533,6 +533,8 @@ test('protects review records and verifies decisions before proxying to the part
     assert.deepEqual(requests.at(-1), { path:'/admin/kitchen-controls', auth:'Bearer ' + staffToken, body });
   }
   for (const [type,body] of [
+    ['orders',{action:'DETAIL',id:'order-1'}],
+    ['orders',{action:'REPORT',id:'order-1',requestId:randomUUID(),topic:'ORDER',message:'An internal report'}],
     ['customers',{ action:'SEARCH', phone:'+919876543210' }],
     ['customers',{ action:'ISSUE', version:0, customerId:'user:test', kind:'BAN', reason, message:reason, evidence:reason }],
     ['customers',{ action:'REVIEW_CLOSURE', version:1, id:'closure', reason }],
@@ -546,7 +548,11 @@ test('protects review records and verifies decisions before proxying to the part
     assert.equal((await admin(input,cookie)).status,200);
     assert.deepEqual(requests.at(-1), { path:'/admin/' + type, auth:'Bearer ' + staffToken, body });
   }
-  for (const type of ['customers','support']) {
+  const orders = await fetch(origin + '/admin/api?view=orders',{ headers:{ Cookie:cookie } });
+  assert.equal(orders.status,200);
+  assert.match(orders.headers.get('cache-control'), /no-store/);
+  assert.equal(requests.at(-1).path,'/admin/orders');
+  for (const type of ['orders','customers','support']) {
     assert.equal((await admin({type,action:'REFUND',id:'case',version:1},cookie)).status,400);
   }
   apiError = 'PARTNER_OPEN_PICKUPS';

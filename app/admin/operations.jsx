@@ -210,10 +210,10 @@ function Deadline({ row, asOf }) {
   </span>;
 }
 
-function Record({ row, asOf, save, openReview, permissions, busy, byId, follow, back, linked }) {
+function Record({ row, asOf, save, openReview, orderAccess, permissions, busy, byId, follow, back, linked }) {
   const links = [...new Set(row.links)].map(id => byId.get(id)).filter(Boolean);
   const events = timeline(row);
-  const review = { support: 'support.read', application: 'applications.read', kitchen: 'kitchens.read', location: 'locations.read' }[row.kind];
+  const review = { order:'orders.read', support: 'support.read', application: 'applications.read', kitchen: 'kitchens.read', location: 'locations.read' }[row.kind];
   return <article className="op-record" aria-label="Record details">
     <button className={linked ? 'text-button' : 'text-button op-mobile'} onClick={back}>← {linked ? 'Previous record' : 'Back to results'}</button>
     <div className="op-line"><span>{kinds[row.kind]} · {title(row.status)}</span><span>{age(row.at, asOf)}</span></div>
@@ -237,8 +237,8 @@ function Record({ row, asOf, save, openReview, permissions, busy, byId, follow, 
       {taskStage(row) !== 'DONE' && <p className="op-next">{row.task.next}</p>}
       {row.work && <TaskEditor key={row.id + '-' + row.work.version} {...{ row, save, busy }}/>}
     </section>}
-    {review && permissions.includes(review) && <button className="op-review" disabled={busy}
-      onClick={() => openReview(row.kind, row.sourceId)}>Open {row.kind === 'support' ? 'support case' : kinds[row.kind].toLowerCase() + ' review'} →</button>}
+    {review && permissions.includes(review) && (row.kind !== 'order' || orderAccess(row.kitchenId)) && <button className="op-review" disabled={busy}
+      onClick={() => openReview(row.kind, row.sourceId)}>Open {row.kind === 'order' ? 'order' : row.kind === 'support' ? 'support case' : kinds[row.kind].toLowerCase() + ' review'} →</button>}
     {links.length > 0 && <section><h4>Linked records</h4>
       {links.map(item => <button key={item.id} className="op-link" onClick={() => follow(item.id)}>{kinds[item.kind]} · {item.title} · {item.sourceId} →</button>)}
     </section>}
@@ -251,7 +251,7 @@ function Record({ row, asOf, save, openReview, permissions, busy, byId, follow, 
   </article>;
 }
 
-function Results({ rows, heading, records, asOf, busy, save, openReview, permissions, dense }) {
+function Results({ rows, heading, records, asOf, busy, save, openReview, orderAccess, permissions, dense }) {
   const [trail, setTrail] = useState([]);
   const [limit, setLimit] = useState(40);
   const [detail, showDetail] = useState(false);
@@ -295,7 +295,7 @@ function Results({ rows, heading, records, asOf, busy, save, openReview, permiss
       {rows.length > limit && <button className="text-button" onClick={() => setLimit(limit + 40)}>Show more results</button>}
     </div>
     <div className="op-detail" tabIndex={-1} ref={anchor}>
-      {selected && <Record key={selected.id} {...{ row: selected, asOf, save, openReview, permissions,
+      {selected && <Record key={selected.id} {...{ row: selected, asOf, save, openReview, orderAccess, permissions,
         busy, byId, follow, back, linked: valid && trail.length > 1 }}/>}
     </div>
   </div>;

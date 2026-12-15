@@ -1,3 +1,4 @@
+import { orderBody } from '../../../lib/orders.mjs';
 import { customerBody, supportBody } from '../../../lib/service-desk.mjs';
 import { openSubmissions } from '../../../lib/submissions.mjs';
 import { forwardContacts } from '../../../lib/support-outbox.mjs';
@@ -39,6 +40,7 @@ function unauthorized() {
 }
 
 const reads = new Map([
+  ['orders', 'orders'],
   ['customers', 'customers'], ['closures', 'customers'], ['support', 'support'],
   ['controls', 'kitchen-controls'], ['operations', 'operations'], ['session', 'session'], ['reviews', 'partners'], ['staff', 'staff'], ['audit', 'audit'],
 ]);
@@ -172,6 +174,11 @@ export async function POST(request) {
     return setSession(reply({ signedIn: false }));
   }
   if (!token) return unauthorized();
+  if (type === 'orders') {
+    const body = orderBody(input);
+    if (!body) return fail('Check the order reference and report details.',400);
+    return change('orders',body,token);
+  }
   if (type === 'support' && action === 'SYNC_CONTACTS') return syncContacts(token);
   if (type === 'support' || type === 'customers') {
     const body = type === 'support' ? supportBody(input) : customerBody(input);

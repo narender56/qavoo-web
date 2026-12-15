@@ -90,7 +90,7 @@ function CaseActions({ row, busy, save }) {
   </form>;
 }
 
-function Case({ row, now, busy, save }) {
+function Case({ row, now, busy, save, openOrder, orderAccess }) {
   return <>
     <div className="desk-line"><h2>{row.title}</h2><Tag tone={resolved(row) ? 'green' : 'blue'}>{caseStates[row.status]}</Tag></div>
     <p className="desk-id">{row.id}</p>
@@ -110,7 +110,9 @@ function Case({ row, now, busy, save }) {
     </details>}
     {!!row.links.length && <details className="desk-history"><summary>Linked records · {row.links.length}</summary>
       {row.links.map(item => <div key={item.kind + item.id}>
-        <strong>{text(item.kind)} · {text(item.status)}</strong><p>{item.id}</p>
+        <strong>{text(item.kind)} · {text(item.status)}</strong>{item.kind === 'order' && orderAccess(row.kitchenId)
+          ? <button className="text-button" disabled={busy} onClick={() => openOrder(item.id)}>Open order {item.id} →</button>
+          : <p>{item.id}</p>}
         {item.amountPaise != null && <p>Amount · {money(item.amountPaise)}</p>}
         {item.refundPaise != null && <p>Refunded · {money(item.refundPaise)}</p>}
       </div>)}
@@ -130,7 +132,7 @@ function Case({ row, now, busy, save }) {
   </>;
 }
 
-export function Support({ data, busy, save, employee, target }) {
+export function Support({ data, busy, save, employee, target, openOrder, orderAccess }) {
   const [tab, select] = useState('all');
   const [state, filter] = useState('');
   const [priority, pick] = useState('');
@@ -174,7 +176,7 @@ export function Support({ data, busy, save, employee, target }) {
         <span className="desk-line"><small>{row.verified ? 'Verified' : 'Unverified'}</small>
           {!resolved(row) && <Tag tone={late(row, now) ? 'red' : ''}>{deadline(row, now)}</Tag>}</span>
       </>}>
-      {row => <Case {...{ row, busy, save, now }}/>}
+      {row => <Case {...{ row, busy, save, now, openOrder, orderAccess }}/>}
     </Split>
   </div>;
 }

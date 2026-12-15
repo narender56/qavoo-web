@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Customers, Closures } from './customers';
 import { Support } from './support';
+import { canViewOrders } from '../../lib/orders.mjs';
+import { Orders } from './orders';
 import { Operations } from './operations';
 import { Controls } from './controls';
 import { Queue } from './reviews';
@@ -13,6 +15,7 @@ const pages = {
   overview: { title: 'Overview', path: 'M3 3h7v10H3zM14 3h7v6h-7zM3 17h7v4H3zM14 13h7v8h-7z' },
   tasks: { title: 'My tasks', path: 'M9 5H5v16h14V5h-4M9 3h6v4H9zM8 13l3 3 5-6' },
   search: { title: 'Search', path: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6' },
+  orders: { title: 'Orders', path: 'M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6' },
   customers: { title: 'Customers', path: 'M12 12a5 5 0 1 1 0-10 5 5 0 0 1 0 10M3 22v-2a7 6 0 0 1 7-6h4a7 6 0 0 1 7 6v2' },
   closures: { title: 'Account requests', path: 'M4 3h16v18H4zM8 8h8M8 12h8M8 16h4' },
   support: { title: 'Support desk', path: 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4zM7 8h10M7 12h7' },
@@ -32,10 +35,10 @@ function Brand() {
   return <a href="/" className="admin-brand" aria-label="Qavoo home"><span/>Admin</a>;
 }
 
-async function request(view, body) {
+async function request(view, body, signal) {
   try {
     const response = await fetch('/admin/api' + (body ? '' : '?view=' + view), {
-      cache: 'no-store',
+      cache: 'no-store', signal,
       ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     });
     const data = await response.json();
@@ -160,6 +163,7 @@ function accessible(session) {
     ...(has('operations.read') ? operationPages : []),
     ...(['applications.read','kitchens.read','locations.read'].some(has) ? ['reviews'] : []),
     ...(has('kitchens.read') ? ['controls'] : []),
+    ...(canViewOrders(session.grants) ? ['orders'] : []),
     ...(has('customers.read') ? ['customers'] : []),
     ...(has('customers.closure') ? ['closures'] : []),
     ...(has('support.read') || has('support.assigned') || has('support.sla') ? ['support'] : []),
@@ -180,9 +184,14 @@ export function Dashboard() {
   const [review, setReview] = useState(null);
 
   function openReview(kind, id) {
+    if (kind === 'order') return openOrder(id);
     if (kind === 'support') return openSupport(id);
     const section = {application:'applications',location:'requests',kitchen:'kitchens'}[kind];
     if (section) load('reviews', false, { section, id });
+  }
+
+  function openOrder(id) {
+    load('orders', false, { section: 'orders', id });
   }
 
   function openSupport(id) {
@@ -283,6 +292,7 @@ export function Dashboard() {
 
   const { employee, grants } = session;
   const permissions = visiblePermissions(session);
+  const orderAccess = kitchenId => canViewOrders(grants,kitchenId);
   const title = pages[page]?.title || 'Your workspace';
   return <div className="admin workspace" data-compact={compact}>
     <aside className="side">
@@ -318,10 +328,11 @@ export function Dashboard() {
         {error && <p role="alert">{error}</p>}
         {!page && <p>No sections are assigned. Ask your administrator to check your access.</p>}
         {data && (operationPages.includes(page) ? <Operations key={employee.id + page} data={data} page={page}
-          busy={busy} save={save} employee={employee} permissions={permissions} searchPhone={searchPhone} openReview={openReview}/>
-          : page === 'customers' ? <Customers {...{ data, busy, save, searchPhone, openSupport, permissions }}/>
+          busy={busy} save={save} employee={employee} permissions={permissions} searchPhone={searchPhone} openReview={openReview} orderAccess={orderAccess}/>
+          : page === 'orders' ? <Orders key={employee.id} {...{ data, busy, request, clear, openSupport, target:review }}/>
+          : page === 'customers' ? <Customers {...{ data, busy, save, searchPhone, openSupport, openOrder, orderAccess, permissions }}/>
           : page === 'closures' ? <Closures {...{ data, busy, save }}/>
-          : page === 'support' ? <Support {...{ data, busy, save, employee, target:review }}/>
+          : page === 'support' ? <Support {...{ data, busy, save, employee, openOrder, orderAccess, target:review }}/>
           : page === 'controls' ? <Controls data={data} busy={busy} save={save}/>
           : page === 'reviews' ? <Queue target={review} key={permissions.join()} data={data} busy={busy} save={save} permissions={permissions}/>
           : page === 'audit' ? <Audit events={data.events}/>

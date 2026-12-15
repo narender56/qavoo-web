@@ -65,7 +65,7 @@ function Enforcement({ customer, selection, cancel, busy, save }) {
   </section>;
 }
 
-function Customer({ row, openSupport, canEnforce, support, busy, save }) {
+function Customer({ row, openSupport, openOrder, orderAccess, canEnforce, support, busy, save }) {
   const [selection, choose] = useState(null);
   const button = (action, notice) => <button disabled={busy || !!selection} onClick={() => choose({ action, notice })}>{actions[action]}</button>;
   return <>
@@ -101,7 +101,7 @@ function Customer({ row, openSupport, canEnforce, support, busy, save }) {
     </section>)}
     {row.orderCount != null && <details className="desk-history"><summary>Order history · {row.orderCount}</summary>
       {row.orders.map(order => <div key={order.id}>
-        <strong>{text(order.status)} · {date(order.createdAt)}</strong><p>Order · {order.id}</p><p>Kitchen · {order.kitchenId}</p>
+        <strong>{text(order.status)} · {date(order.createdAt)}</strong>{orderAccess(order.kitchenId) ? <button className="text-button" disabled={busy} onClick={() => openOrder(order.id)}>Open order {order.id} →</button> : <p>Order · {order.id}</p>}<p>Kitchen · {order.kitchenId}</p>
         {order.paidPaise != null && <p>Paid {money(order.paidPaise)} · Refunded {money(order.refundedPaise)}</p>}
         {order.refundStatus && <p>Refund · {text(order.refundStatus)}</p>}
       </div>)}</details>}
