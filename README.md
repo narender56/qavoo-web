@@ -60,3 +60,17 @@ In `/admin`, **Customers** shows masked accounts, notices, independent ban and a
 The **Orders** tab requires both operations and order access for the same kitchen. Search by exact order ID, kitchen name or visible provider reference. The list and selected record refresh every 15 seconds while the tab is visible. Staff can pause updates and refresh manually. Payment, location, support and dispute details depend on staff access.
 
 With both support read and management access, use **Report an exception** to preview a private note on a linked customer case. Repeating the same submission uses the same request ID while the draft remains open. Use the Support desk for customer replies. Staff cannot confirm, cancel, complete or refund orders from this screen.
+
+## Local finance
+
+Open **Finance** with a global or kitchen-scoped `finance.read` grant. The date selector uses IST, Monday weeks and April–March financial years. Company results and expense workflow need global access. Grant `finance.export` separately. The CSV and print-to-PDF report share an authorised snapshot. Report dates apply to posted activity by event date, while unresolved matches and the expense workflow cover all dates.
+
+For local expense operations, grant global finance read plus the required actions from `finance.submit`, `finance.review`, `finance.approve`, `finance.pay` and `finance.reconcile`. Use a different employee for review and approval from the employee who prepared the expense. Only use simulated receipt and transfer references.
+
+## Local payouts and refunds
+
+Open **Settlements** and choose a kitchen. The monthly payout preview shows the local cutoff, eligible orders, excluded handoffs, returns, offsets and outstanding debit. Use only a masked demo destination. Preparing a batch reserves its balances. A different employee approves the draft before submission. A zero transfer applies offsets without submitting a payment.
+
+Under **Refunds & chargebacks**, use an exact order ID, amount and unique simulated evidence reference. Approved refunds proceed to simulated submission. Approved chargebacks need bank reversal evidence. For an unknown outcome, check the original attempt before taking further action. Repeating the same confirmation within an open form reuses its request ID.
+
+Confirmed transfers, returns and recoveries link to **Finance → Reconciliation**. An authorized reconciler enters the signed amount and a separate simulated bank reference. Confirmation and bank matching are distinct. No external payment, refund or bank request is sent.

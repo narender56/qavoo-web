@@ -541,6 +541,8 @@ test('protects review records and verifies decisions before proxying to the part
     ['support',{ action:'ASSIGN', version:1, id:'case', ownerId:null }],
     ['support',{ action:'NOTE', version:1, id:'case', message:reason }],
     ['support',{ action:'UPDATE', version:2, id:'case', status:'RESOLVED', message:reason }],
+    ['finance',{ action:'EXPORT', period:'FY', date:'2026-03-31', kitchenId:'demo' }],
+    ['finance',{ action:'RECONCILE', id:'42', requestId:randomUUID(), amount:-4210, reference:'Provider #3', bankReference:'SIM/12' }],
   ]) {
     const input = { ...body, type, actor:'untrusted', verified:true, refundPaise:100 };
     assert.equal((await admin(input)).status,401);
@@ -552,7 +554,24 @@ test('protects review records and verifies decisions before proxying to the part
   assert.equal(orders.status,200);
   assert.match(orders.headers.get('cache-control'), /no-store/);
   assert.equal(requests.at(-1).path,'/admin/orders');
-  for (const type of ['orders','customers','support']) {
+  const finance = await fetch(origin + '/admin/api?view=finance',{ headers:{ Cookie:cookie } });
+  assert.equal(finance.status,200);
+  assert.match(finance.headers.get('cache-control'), /no-store/);
+  assert.deepEqual(requests.at(-1), { path:'/admin/finance', auth:'Bearer ' + staffToken, body:{action:'REPORT',period:'MONTH'} });
+  const settlements = await fetch(origin + '/admin/api?view=settlements',{ headers:{ Cookie:cookie } });
+  assert.equal(settlements.status,200);
+  assert.match(settlements.headers.get('cache-control'), /no-store/);
+  assert.deepEqual(requests.at(-1), { path:'/admin/settlements', auth:'Bearer ' + staffToken, body:{action:'DESK'} });
+  for (const resource of ['PAYOUT','REFUND']) {
+    const body = {action:'APPROVE',kitchenId:'kitchen-2',requestId:randomUUID(),id:'test-record',version:1};
+    const input = {...body,type:'settlements',resource,approvedBy:'forged',amountPaise:12345};
+    assert.equal((await admin(input)).status,401);
+    assert.equal((await admin(input,cookie,'https://other.invalid')).status,403);
+    assert.equal((await admin({...input,version:null},cookie)).status,400);
+    assert.equal((await admin(input,cookie)).status,200);
+    assert.deepEqual(requests.at(-1), { path:'/admin/settlements', auth:'Bearer ' + staffToken, body:{...body,type:resource} });
+  }
+  for (const type of ['orders','customers','support','finance','settlements']) {
     assert.equal((await admin({type,action:'REFUND',id:'case',version:1},cookie)).status,400);
   }
   apiError = 'PARTNER_OPEN_PICKUPS';

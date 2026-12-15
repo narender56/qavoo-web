@@ -1,4 +1,6 @@
+import { settlementBody } from '../../../lib/settlements.mjs';
 import { orderBody } from '../../../lib/orders.mjs';
+import { financeBody } from '../../../lib/finance.mjs';
 import { customerBody, supportBody } from '../../../lib/service-desk.mjs';
 import { openSubmissions } from '../../../lib/submissions.mjs';
 import { forwardContacts } from '../../../lib/support-outbox.mjs';
@@ -49,7 +51,10 @@ export async function GET(request) {
   if (!allowed(request)) return fail('Local access only.', 403);
   const token = session(request);
   if (!token) return unauthorized();
-  const path = reads.get(request.nextUrl.searchParams.get('view') ?? 'reviews');
+  const view = request.nextUrl.searchParams.get('view') ?? 'reviews';
+  if (view === 'settlements') return change('settlements', { action:'DESK' }, token);
+  if (view === 'finance') return change('finance', { action:'REPORT', period:'MONTH' }, token);
+  const path = reads.get(view);
   if (!path) return fail('Unknown section.', 400);
   const { data, error, status } = await partnerApi('/admin/' + path, undefined, token);
   if (status === 401) return unauthorized();
@@ -174,6 +179,14 @@ export async function POST(request) {
     return setSession(reply({ signedIn: false }));
   }
   if (!token) return unauthorized();
+  if (type === 'settlements') {
+    const body = settlementBody(input);
+    return body ? change('settlements', body, token) : fail('Check the settlement action, references and required fields.',400);
+  }
+  if (type === 'finance') {
+    const body = financeBody(input);
+    return body ? change('finance', body, token) : fail('Check the finance action and its details.', 400);
+  }
   if (type === 'orders') {
     const body = orderBody(input);
     if (!body) return fail('Check the order reference and report details.',400);
