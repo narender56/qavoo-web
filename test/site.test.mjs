@@ -18,6 +18,8 @@ let testDirectory;
 let databasePath;
 const password = randomBytes(22).toString('hex');
 const token = randomBytes(32).toString('hex');
+const staffToken = randomBytes(32).toString('hex');
+let active = false;
 const applicationId = randomUUID();
 const requests = [];
 let apiError;
@@ -31,6 +33,23 @@ const api = createBackend(async (req, res) => {
     res.end(JSON.stringify({ code: apiError, message: 'Sensitive backend detail' }));
   } else if (req.url === '/partner/applications') {
     res.end(JSON.stringify({ id: applicationId, status: 'PENDING' }));
+  } else if (req.url === '/admin/auth/login') {
+    if (JSON.parse(payload).password !== password) {
+      res.statusCode = 401;
+      res.end('{}');
+    } else res.end(JSON.stringify({ challengeToken: 'challenge' }));
+  } else if (req.url === '/admin/auth/mfa') {
+    active = JSON.parse(payload).challengeToken === 'challenge' && JSON.parse(payload).code === '123456';
+    res.statusCode = active ? 200 : 401;
+    res.end(JSON.stringify(active ? { token: staffToken } : {}));
+  } else if (req.url === '/admin/auth/activate/start') {
+    res.end(JSON.stringify({ confirmationToken: 'confirm', secret: 'example' }));
+  } else if (req.url.startsWith('/admin/') && (!active || req.headers.authorization !== 'Bearer ' + staffToken)) {
+    res.statusCode = 401;
+    res.end('{}');
+  } else if (req.url === '/admin/auth/logout') {
+    active = false;
+    res.end('{}');
   } else if (req.url === '/admin/partners') {
     res.end(JSON.stringify({ applications: [{ id: applicationId }], kitchens: [], requests: [] }));
   } else res.end(JSON.stringify({ status: 'APPROVED' }));
@@ -395,14 +414,20 @@ function admin(body, cookie = '', source = origin) {
 }
 
 test('protects review records and verifies decisions before proxying to the partner service', async () => {
-  const count = requests.length;
-  const login = { action: 'LOGIN', password };
+  const login = { action: 'LOGIN', email: 'operator@example.test', password };
   const approval = { type: 'applications', id: applicationId, action: 'APPROVE', verified: true, latitude: 17.2, longitude: 78.9 };
   assert.equal((await admin()).status, 401);
   assert.equal((await admin(approval, 'qavoo_admin=invalid')).status, 401);
   assert.equal((await admin(login, '', 'https://unrelated.example')).status, 403);
   assert.equal((await admin({ ...login, password: 'bad' })).status, 401);
-  const loggedIn = await admin(login);
+  const first = await admin(login);
+  assert.equal(first.headers.get('set-cookie'), null);
+  const challenge = await first.json();
+  assert.deepEqual(challenge, { challengeToken: 'challenge' });
+  assert.equal(requests.at(-1).auth, undefined);
+  assert.equal((await admin({action: 'MFA', ...challenge, code:'999999'})).status, 401);
+  const loggedIn = await admin({action: 'MFA', ...challenge, code:'123456'});
+  assert.deepEqual(await loggedIn.json(), { signedIn: true });
   assert.equal(loggedIn.status, 200);
   const setCookie = loggedIn.headers.get('set-cookie');
   assert.match(setCookie, /HttpOnly/i);
@@ -411,6 +436,7 @@ test('protects review records and verifies decisions before proxying to the part
   assert.ok(!setCookie.includes(token) && !setCookie.includes(password));
   const cookie = setCookie.split(';')[0];
   assert.equal((await admin(approval, cookie, 'https://other.invalid')).status, 403);
+  const count = requests.length;
   for (const invalid of [
     { verified: false }, { latitude: null }, { latitude: 90.01 }, { longitude: -181 }, { type: 'kitchens' },
     { id: '../../escape' }, { action: 'REJECT', reason: 'short' }, { type: 'kitchens', action: 'SUSPEND' },
@@ -420,7 +446,7 @@ test('protects review records and verifies decisions before proxying to the part
   assert.equal(queue.status, 200);
   assert.match(queue.headers.get('cache-control'), /no-store/);
   assert.deepEqual(await queue.json(), { applications: [{ id: applicationId }], kitchens: [], requests: [] });
-  assert.equal(requests.at(-1).auth, 'Bearer ' + token);
+  assert.equal(requests.at(-1).auth, 'Bearer ' + staffToken);
   const reason = 'Please supply an accurate address.';
   for (const [type, action] of [
     ['applications', 'APPROVE'], ['applications', 'REJECT'], ['kitchens', 'SUSPEND'], ['kitchens', 'REINSTATE'],
@@ -429,7 +455,7 @@ test('protects review records and verifies decisions before proxying to the part
     const result = await admin({ ...approval, action, type, reason, unexpected: true }, cookie);
     assert.deepEqual(await result.json(), { saved: true });
     assert.deepEqual(requests.at(-1), {
-      path: '/admin/' + type + '/' + applicationId, auth: 'Bearer ' + token,
+      path: '/admin/' + type + '/' + applicationId, auth: 'Bearer ' + staffToken,
       body: { action, ...(['REJECT', 'SUSPEND'].includes(action) && { reason }),
         ...(action === 'APPROVE' && { verified: true }),
         ...(action === 'APPROVE' && type === 'applications' && { latitude: 17.2, longitude: 78.9 }) },
@@ -441,6 +467,10 @@ test('protects review records and verifies decisions before proxying to the part
   assert.match((await blocked.json()).error, /outstanding pickups/);
   assert.equal((await admin({ action: 'LOGOUT' }, cookie)).status, 200);
   assert.equal((await admin(null, cookie)).status, 401);
-  for (let i = 0; i < 5; i++) assert.equal((await admin({ ...login, password: 'bad' })).status, 401);
-  assert.equal((await admin(login)).status, 429);
+  assert.equal((await admin({ action: 'BOOTSTRAP' }, cookie)).status, 400);
+  const activation = await admin({ action: 'START', inviteToken: 'invite', password, role:'OWNER' });
+  assert.deepEqual(await activation.json(), { confirmationToken:'confirm', secret:'example' });
+  assert.deepEqual(requests.at(-1), { path: '/admin/auth/activate/start', auth: undefined, body: {inviteToken:'invite', password} });
+  assert.equal((await fetch(origin + '/admin/api?view=bootstrap', {headers:{Cookie:cookie}})).status, 400);
+  assert.equal(requests.some(entry => entry.auth === 'Bearer ' + token), false);
 });

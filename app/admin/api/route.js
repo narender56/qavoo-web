@@ -1,14 +1,7 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { localOrigin, partnerApi } from '../../../lib/partner-api.mjs';
 
 const cookie = 'qavoo_admin';
-const lifetime = 60 * 60;
-const digest = value => createHash('sha256').update(value).digest();
-// Single local Next process. Restarts intentionally invalidate every session.
-const sessions = new Map();
-const failures = [];
-
 function reply(data, status = 200) {
   return NextResponse.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
 }
@@ -25,59 +18,69 @@ function allowed(request) {
     && (!request.headers.has('x-forwarded-host') || request.headers.get('x-forwarded-host') === host);
 }
 
-function credentialsReady() {
-  const { QAVOO_ADMIN_TOKEN: token, QAVOO_ADMIN_PASSWORD: password, QAVOO_API_URL: url } = process.env;
-  return /^[a-zA-Z0-9_-]{32,256}$/.test(token) && password?.trim().length >= 16 && token !== password && localOrigin(url);
+function session(request) {
+  const value = request.cookies.get(cookie)?.value;
+  return /^[a-f0-9]{64}$/.test(value || '') ? value : undefined;
 }
 
-function sessionId(request) {
-  return digest(request.cookies.get(cookie)?.value || '').toString('hex');
-}
-
-function signedIn(request) {
-  return credentialsReady() && sessions.get(sessionId(request)) > Date.now();
-}
-
-function sessionResponse(request, login) {
-  const response = reply({ signedIn: login });
-  const value = login ? randomBytes(32).toString('hex') : '';
-  sessions.delete(sessionId(request));
-  if (login) {
-    for (const [id, expires] of sessions) if (expires <= Date.now()) sessions.delete(id);
-    sessions.set(digest(value).toString('hex'), Date.now() + lifetime * 1000);
-  }
-  response.cookies.set(cookie, value, {
-    httpOnly: true, sameSite: 'strict', path: '/admin', maxAge: login ? lifetime : 0,
-    secure: request.nextUrl.protocol === 'https:',
+function setSession(response, token = '', secure = false) {
+  response.cookies.set(cookie, token, {
+    httpOnly: true, sameSite: 'strict', path: '/admin', maxAge: token ? 3600 : 0,
+    secure,
   });
   return response;
 }
 
-function login(request, password) {
-  if (!credentialsReady()) return fail('Local admin access is not configured.', 503);
-  const now = Date.now();
-  while (failures.length && failures[0] <= now - 60_000) failures.shift();
-  if (failures.length >= 5) return fail('Too many attempts. Try again in one minute.', 429);
-  if (typeof password !== 'string' || !timingSafeEqual(digest(password), digest(process.env.QAVOO_ADMIN_PASSWORD))) {
-    failures.push(now);
-    return fail('Incorrect admin password.', 401);
-  }
-  failures.length = 0;
-  return sessionResponse(request, true);
+function unauthorized() {
+  return setSession(fail('Sign in to continue.', 401));
 }
 
-function unauthorized() {
-  return fail('Sign in to review kitchens.', 401);
-}
+const reads = new Map([
+  ['session', 'session'], ['reviews', 'partners'], ['staff', 'staff'], ['audit', 'audit'],
+]);
 
 export async function GET(request) {
   if (!allowed(request)) return fail('Local access only.', 403);
-  if (!signedIn(request)) return unauthorized();
-  const { data, error } = await partnerApi('/admin/partners');
-  if (![data?.applications, data?.kitchens, data?.requests].every(Array.isArray)) {
-    return fail(error || 'Could not load the review queue.', 502);
-  }
-  return reply({ applications: data.applications, kitchens: data.kitchens, requests: data.requests });
+  const token = session(request);
+  if (!token) return unauthorized();
+  const path = reads.get(request.nextUrl.searchParams.get('view') ?? 'reviews');
+  if (!path) return fail('Unknown section.', 400);
+  const { data, error, status } = await partnerApi('/admin/' + path, undefined, token);
+  if (status === 401) return unauthorized();
+  if (error) return fail(error, status || 502);
+  return reply(data);
+}
+
+// Keep the one-time owner bootstrap and provider credentials outside Next.
+const publicActions = new Map([
+  ['LOGIN', ['login', 'email', 'password']],
+  ['MFA', ['mfa', 'challengeToken', 'code']],
+  ['START', ['activate/start', 'inviteToken', 'password']],
+  ['FINISH', ['activate/finish', 'confirmationToken', 'code']],
+]);
+
+function fields(input, names) {
+  return Object.fromEntries(names.map(name => [name, input[name]]));
+}
+
+async function authenticate(request, input, route) {
+  const [path, ...names] = route;
+  const { data, error, status } = await partnerApi('/admin/auth/' + path, fields(input, names));
+  if (error) return fail(error, status || 502);
+  if (input.action === 'LOGIN') return reply({ challengeToken: data.challengeToken });
+  if (input.action === 'START') return reply({ confirmationToken: data.confirmationToken, secret: data.secret });
+  if (!/^[a-f0-9]{64}$/.test(data.token)) return fail('Sign-in did not finish. Please retry.', 502);
+  return setSession(reply({ signedIn: true }), data.token, request.nextUrl.protocol === 'https:');
+}
+
+const staffActions = new Set(['SET_ACCESS', 'DISABLE', 'ENABLE', 'REVOKE_SESSIONS', 'REISSUE_INVITE']);
+const validId = id => typeof id === 'string' && /^[\w-]{1,100}$/.test(id);
+
+async function change(path, body, token, review = false) {
+  const { data, error, status } = await partnerApi('/admin/' + path, body, token);
+  if (status === 401) return unauthorized();
+  if (error) return fail(error, status || 502);
+  return reply(review ? { saved: true } : data);
 }
 
 const endpoints = new Map([
@@ -96,12 +99,22 @@ export async function POST(request) {
   const input = await request.json().catch(() => null);
   if (!input || typeof input !== 'object') return fail('Invalid request.', 400);
   const { type, id, action, latitude, longitude } = input;
-  if (action === 'LOGIN') return login(request, input.password);
-  if (action === 'LOGOUT') return sessionResponse(request, false);
-  if (!signedIn(request)) return unauthorized();
-  if (!endpoints.get(type)?.includes(action) || typeof id !== 'string' || !/^[\w-]{1,128}$/.test(id)) {
-    return fail('Invalid review action.', 400);
+  if (publicActions.has(action)) return authenticate(request, input, publicActions.get(action));
+  const token = session(request);
+  if (action === 'LOGOUT') {
+    if (token) await partnerApi('/admin/auth/logout', {}, token);
+    return setSession(reply({ signedIn: false }));
   }
+  if (!token) return unauthorized();
+  if (action === 'DEPARTMENT') return change('departments', { name: input.name }, token);
+  if (action === 'INVITE') return change('staff/invite', fields(input, ['name','email','departmentId','grants']), token);
+  if (action === 'ROLE' && (id === undefined || validId(id))) {
+    return change(id ? 'roles/' + id : 'roles', fields(input, ['name','permissions']), token);
+  }
+  if (staffActions.has(action) && validId(id)) {
+    return change('staff/' + id, fields(input, ['action','departmentId','grants']), token);
+  }
+  if (!endpoints.get(type)?.includes(action) || !validId(id)) return fail('Invalid review action.', 400);
   const body = { action };
   if (action === 'APPROVE') {
     if (input.verified !== true) return fail('Verify the details first.', 400);
@@ -117,6 +130,5 @@ export async function POST(request) {
     body.reason = typeof input.reason === 'string' ? input.reason.trim() : '';
     if (body.reason.length < 10 || body.reason.length > 300) return fail('Give a reason in 10–300 characters.', 400);
   }
-  const { error } = await partnerApi('/admin/' + type + '/' + id, body);
-  return error ? fail(error, 502) : reply({ saved: true });
+  return change(type + '/' + id, body, token, true);
 }

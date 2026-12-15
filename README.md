@@ -15,17 +15,13 @@ Open [the local website](http://127.0.0.1:4177). Run `npm run build && npm test`
 
 ## Local partner onboarding
 
-Run the local Qavoo API and set these server environment variables before starting Next.js. Keep credentials outside version control.
-
-- `QAVOO_API_URL` is the loopback origin of the API, including its port.
-- `QAVOO_ADMIN_TOKEN` must match the backend’s randomly generated admin token of 32–256 URL-safe characters.
-- `QAVOO_ADMIN_PASSWORD` is a separate, random operator password of at least 16 characters.
+Use the apps checkout’s `node tool/partner_local.mjs` launcher for first-time owner setup. Alternatively, start the local Orders service with staff access configured as described in the backend README and set only `QAVOO_API_URL` to its loopback origin before starting Next.js. The website must never receive the owner bootstrap token or the authenticator encryption key.
 
 [Kitchen applications](http://127.0.0.1:4177/partner) go directly from the website server to the same intake as the Partner app. The website displays the reference after the service accepts the application. The local website inbox does not store a second copy.
 
-Open [Kitchen reviews](http://127.0.0.1:4177/admin) and sign in with the operator password. Check the applicant’s phone and address independently, confirm the map pin, then approve or give a rejection reason. Review relocation requests under **Location changes**. Use **Kitchens** to suspend or restore access. Application and location counters show pending reviews. Select **All statuses** to see completed reviews.
+Open [Kitchen reviews](http://127.0.0.1:4177/admin) and activate the one-use invitation with a password and an authenticator app. Sign in with an individual staff account for subsequent reviews. Check the applicant’s phone and address independently, confirm the map pin, then approve or give a rejection reason. Review relocation requests under **Location changes**. Use **Kitchens** to suspend or restore access. Application and location counters show pending reviews. Select **All statuses** to see completed reviews.
 
-This dashboard uses a single loopback-only process. Sign-out, expiry after one hour, and restarting Next.js invalidate sessions. Keep admin credentials off public deployments. Hosted use would require a separate access design with individual operator identities.
+The dashboard is loopback-only. A one-hour HTTP-only cookie carries an individual backend session. Sign-out, expiry, employee disablement and session revocation invalidate access. Owner-only access controls include department creation, role configuration, invitations and grant expiry. Scopes cover global, kitchen and department access. No email is sent. Keep the private invitation out of URLs and logs.
 
 ## Hosting notes
 
