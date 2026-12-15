@@ -1,6 +1,8 @@
+import { effectiveTerms, feeTerms, launchTerms, onboardingTerms, publishedLaunch } from '../../lib/launch.mjs';
 import Link from 'next/link';
 import { Intro } from '../../components/intro';
 import { accountDeletionUrl } from '../../lib/contact-topics.mjs';
+import { cityNames, publishedSite, sectionsFromText, withOperationalDefaults } from '../../lib/published-site.mjs';
 
 export const metadata = { title: 'Frequently asked questions' };
 
@@ -22,19 +24,34 @@ const settlementQuestions = [
   ['Where do I see my next settlement and past payouts?', 'In Qavoo Partner, open Payments. The next scheduled date appears above the earnings for your kitchen. Open Payout history and tap a payout to see its status, included orders, and any refund deductions.'],
 ];
 
-export default function FAQPage() {
+export const dynamic = 'force-dynamic';
+export default async function FAQPage() {
+  const [site, facts] = await Promise.all([publishedSite(), publishedLaunch()]);
+  const cities = cityNames(site.serviceCities);
+  const published = sectionsFromText(site.faqContent);
+  const defaults = withOperationalDefaults(questions, site);
+  if (cities.length) {
+    defaults[0][1] = 'Qavoo serves ' + cities.join(', ') + '. Set your location in the app to see kitchens in your area.';
+  }
+  const partnerQuestions = [
+    ['What does it cost to join?', launchTerms + ' ' + effectiveTerms(facts)],
+    ['Can my restaurant set up its own menu?', onboardingTerms],
+    ['Who pays the platform fee?', feeTerms(facts)],
+    ['How do I cancel or dispute a setup charge?', 'Launch has no setup charge or recurring payment. If you have an existing service agreement, check its receipt and cancellation terms in Qavoo Partner. Contact support from the app with your receipt reference for a refund or dispute.'],
+    ...withOperationalDefaults(settlementQuestions, site),
+  ];
   return (
     <div className="wrap readable content-block">
       <Intro kicker="Help" title="Frequently asked questions" lead="Ordering, pickup, delivery and cooking with Qavoo." />
       <div className="faq-list">
-        {questions.map(([question, answer]) => (
-          <details key={question}><summary>{question}</summary><p>{answer}</p></details>
+        {(published.length ? published : defaults).map(([question, answer], index) => (
+          <details key={index}><summary>{question}</summary><p className="published-copy">{answer}</p></details>
         ))}
       </div>
       <section id="partner-settlements">
-        <h2>Kitchen partner settlements</h2>
+        <h2>Kitchen partner pricing &amp; settlements</h2>
         <div className="faq-list">
-          {settlementQuestions.map(([question, answer]) => (
+          {partnerQuestions.map(([question, answer]) => (
             <details key={question}><summary>{question}</summary><p>{answer}</p></details>
           ))}
         </div>

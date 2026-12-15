@@ -45,6 +45,12 @@ New contacts and deletion requests are saved locally and forwarded to the local 
 
 When the service is offline, the receipt shows a website reference. A global support manager with read access can retry up to ten queued requests at a time from **Support desk**. Reopening the receipt shows the case reference after sync. Older submissions remain in the private website inbox and are not automatically imported.
 
+## Local publishing
+
+Admin is part of this Next.js app at `/admin`. Open **Publishing** with a staff session and global publishing access. An author previews and submits settings, website content, coupons or opt-in inbox messages. A different employee approves the change. Scheduling uses India time in the editor and UTC instants in the API. Copy a previous version into a new draft to roll back a live setting.
+
+Public pages read approved fields from `GET /published` and the public Launch catalog. Keep draft history and employee review information inside the staff workspace. Registration pauses preserve application tracking and account deletion access. Use `npm test` and `npm run build` for local checks.
+
 ## Local service desk
 
 In `/admin`, **Customers** shows masked accounts, notices, independent ban and appeal reviews, and history according to the operator’s access. **Account requests** previews holds and retained records for authenticated requests. Reviewing a request marks it ready for manual follow-up and does not erase records. **Support desk** separates staff notes from in-app replies. Only a verified case can receive a reply. Assignment, status changes and first response targets require their own permissions. The desk cannot change payments, send external messages or initiate refunds.
@@ -74,3 +80,11 @@ Open **Settlements** and choose a kitchen. The monthly payout preview shows the 
 Under **Refunds & chargebacks**, use an exact order ID, amount and unique simulated evidence reference. Approved refunds proceed to simulated submission. Approved chargebacks need bank reversal evidence. For an unknown outcome, check the original attempt before taking further action. Repeating the same confirmation within an open form reuses its request ID.
 
 Confirmed transfers, returns and recoveries link to **Finance → Reconciliation**. An authorized reconciler enters the signed amount and a separate simulated bank reference. Confirmation and bank matching are distinct. No external payment, refund or bank request is sent.
+
+### Launch pricing and setup services
+
+The public partner page, terms and FAQ read only free Launch details and customer fee facts from the local published catalog. If the service is offline, the free application stays available and the page points applicants to Partner for current terms. A query string cannot enable an unpublished offer.
+
+On the authenticated local dashboard, **Pricing** shows a private preview and version history. Global pricing readers can inspect it. Submitters draft tax-inclusive one-time totals and terms for new agreements. A second employee with approval access must publish or schedule changes. Copy an earlier version to a new draft to restore it. Existing receipts and accepted terms stay attached to their original versions.
+
+**Setup services** shows scoped work and renewal tests. The local backend flag `QAVOO_LOCAL_SETUP_DEMO=1` enables simulated actions for authorised staff and approved kitchens. It stays off by default. Use synthetic provider references and evidence only. Reconcile capture and refund separately from delivery. Confirmed amounts remain deferred until setup delivery. Renewal fixtures are independent of Launch and the journal. No live provider or public paid checkout is connected.

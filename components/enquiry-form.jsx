@@ -106,7 +106,7 @@ export function EnquiryForm({ path, action, submissionId, deleteAccount, initial
   const { errors, values } = state;
 
   return (
-    <form ref={form} className="form-card" action={formAction}>
+    <form ref={form} id={partner ? "kitchen-application" : undefined} className="form-card" action={formAction}>
       <h2>{title}</h2>
       {partner && <Link href="/partner/track">Already applied? Track your application →</Link>}
       <p className="form-note">All fields are required unless marked optional.</p>

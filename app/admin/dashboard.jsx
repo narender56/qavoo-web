@@ -5,6 +5,9 @@ import { Customers, Closures } from './customers';
 import { Support } from './support';
 import { canViewOrders } from '../../lib/orders.mjs';
 import { canViewFinance } from '../../lib/finance.mjs';
+import { Commercial } from './commercial';
+import { canPublishView } from '../../lib/publishing.mjs';
+import { Publishing } from './publishing';
 import { Settlements } from './settlements';
 import { Finance } from './finance';
 import { Orders } from './orders';
@@ -19,8 +22,11 @@ const pages = {
   tasks: { title: 'My tasks', path: 'M9 5H5v16h14V5h-4M9 3h6v4H9zM8 13l3 3 5-6' },
   search: { title: 'Search', path: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6' },
   orders: { title: 'Orders', path: 'M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6' },
+  pricing: { title: 'Pricing', path: 'M3 3h9l9 9-9 9-9-9zM8 8h.1M9 10l1-1' },
+  setup: { title: 'Setup services', path: 'M3 7h18v13H3zM8 7V4h8v3M3 12h18M10 12v2h4v-2' },
   settlements: { title: 'Settlements', path: 'M3 8h18M4 8l8-5 8 5m-14 3v6m6-6v6m6-6v6M3 20h18' },
   finance: { title: 'Finance', path: 'M3 5h18v14H3zM7 15l3-3 3 2 4-5M8 9h1' },
+  publishing: { title: 'Publishing', path: 'M4 20h16M8 16h8M12 3v10M8 7l4-4 4 4' },
   customers: { title: 'Customers', path: 'M12 12a5 5 0 1 1 0-10 5 5 0 0 1 0 10M3 22v-2a7 6 0 0 1 7-6h4a7 6 0 0 1 7 6v2' },
   closures: { title: 'Account requests', path: 'M4 3h16v18H4zM8 8h8M8 12h8M8 16h4' },
   support: { title: 'Support desk', path: 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4zM7 8h10M7 12h7' },
@@ -158,7 +164,7 @@ function visiblePermissions(session) {
     grant.permissions.includes(permission) && (grant.scope.type === 'GLOBAL' ||
     permission === 'audit.read' ||
     (grant.scope.type === 'DEPARTMENT' && permission === 'staff.read') ||
-    (grant.scope.type === 'KITCHEN' && /^(kitchens|locations|operations|orders|payments|disputes|payouts|support)\./.test(permission)))));
+    (grant.scope.type === 'KITCHEN' && /^(kitchens|locations|operations|orders|payments|disputes|payouts|support|setup)\./.test(permission)))));
 }
 
 function accessible(session) {
@@ -170,6 +176,9 @@ function accessible(session) {
     ...(has('kitchens.read') ? ['controls'] : []),
     ...(canViewOrders(session.grants) ? ['orders'] : []),
     ...(canViewFinance(session.grants) ? ['finance','settlements'] : []),
+    ...(canPublishView(session.grants) ? ['publishing'] : []),
+    ...(has('pricing.read') ? ['pricing'] : []),
+    ...(has('setup.read') ? ['setup'] : []),
     ...(has('customers.read') ? ['customers'] : []),
     ...(has('customers.closure') ? ['closures'] : []),
     ...(has('support.read') || has('support.assigned') || has('support.sla') ? ['support'] : []),
@@ -330,7 +339,7 @@ export function Dashboard() {
       </div>
       <div className="work-body" aria-busy={busy}>
         <div className="review-row"><h1>{title}</h1>
-          {page !== 'finance' && page !== 'settlements' && <button className="reload" disabled={busy} onClick={() => {setNotice(''); load(page);}}>
+          {!['finance','settlements','setup','pricing','publishing'].includes(page) && <button className="reload" disabled={busy} onClick={() => {setNotice(''); load(page);}}>
             <Icon path="M20 6v5h-5M20 11a8 8 0 1 0-1 6"/>{busy ? 'Updating…' : 'Refresh'}
           </button>}
         </div>
@@ -340,8 +349,10 @@ export function Dashboard() {
         {data && (operationPages.includes(page) ? <Operations key={employee.id + page} data={data} page={page}
           busy={busy} save={save} employee={employee} permissions={permissions} searchPhone={searchPhone} openReview={openReview} orderAccess={orderAccess}/>
           : page === 'orders' ? <Orders key={employee.id} {...{ data, busy, request, clear, openSupport, target:review }}/>
+          : ['setup','pricing'].includes(page) ? <Commercial key={page + employee.id} type={page} {...{ data, busy, request, clear }}/>
           : page === 'settlements' ? <Settlements key={employee.id} {...{ data, busy, request, clear, openOrder, orderAccess, openBankMatch }}/>
           : page === 'finance' ? <Finance key={employee.id} target={review} {...{ data, busy, request, clear, openOrder, orderAccess }}/>
+          : page === 'publishing' ? <Publishing key={employee.id} {...{ data, busy, request, clear }}/>
           : page === 'customers' ? <Customers {...{ data, busy, save, searchPhone, openSupport, openOrder, orderAccess, permissions }}/>
           : page === 'closures' ? <Closures {...{ data, busy, save }}/>
           : page === 'support' ? <Support {...{ data, busy, save, employee, openOrder, orderAccess, target:review }}/>

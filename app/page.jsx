@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { AppStoreLinks } from '../components/app-store-links';
 import { Intro } from '../components/intro';
 import { MealPriceExamples } from '../components/meal-price-examples';
+import { cityNames, publishedSite } from '../lib/published-site.mjs';
 
 const steps = [
   ['Find a kitchen nearby', 'Set your location and see which kitchens serve your neighbourhood.'],
@@ -10,7 +11,9 @@ const steps = [
   ['Pay by UPI', 'The kitchen receives your order after payment succeeds. Follow confirmation and progress in the app.'],
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
+  const site = await publishedSite();
+  const cities = cityNames(site.serviceCities);
   return (
     <>
       <section className="home-hero">
@@ -18,11 +21,11 @@ export default function HomePage() {
         <div className="wrap home-hero-inner">
           <div className="home-hero-copy">
             <Intro
-              kicker="Starting in Hyderabad"
+              kicker={cities.length ? 'Serving ' + cities.join(', ') : 'Starting in Hyderabad'}
               title={<>Home-cooked food.<br /><em>Made nearby.</em></>}
               lead="Order from neighbourhood kitchens at the menu prices they set. See fees and taxes before you pay."
             />
-            <AppStoreLinks />
+            <AppStoreLinks site={site}/>
             <div className="actions">
               <a className="button" href="#prices">Compare example prices</a>
               <Link className="button button-hero-secondary" href="/partner">Cook with us</Link>
@@ -50,10 +53,10 @@ export default function HomePage() {
       </section>
       <section className="wrap partner-callout">
         <div>
-          <h2>Make room for another plate.</h2>
-          <p>Cook for your neighbourhood on your terms. Tell us about your kitchen and the food you love to make.</p>
+          <h2>{site.publicPlanTitle || 'Grow your kitchen with Qavoo'}</h2>
+          <p>{site.publicPlanDescription || 'Launch costs ₹0 to apply, ₹0 to set up yourself and ₹0 per month. Pay 0% order commission during launch, whether you cook at home or run a restaurant.'}</p>
         </div>
-        <Link className="button button-light" href="/partner">Become a partner</Link>
+        <Link className="button button-light" href="/partner">Join Qavoo for free</Link>
       </section>
     </>
   );

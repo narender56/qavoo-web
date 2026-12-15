@@ -36,7 +36,7 @@ function Dropdown({ label, name, values }) {
   </select></label>;
 }
 
-export function CaseReview({ row, busy, save, formatDate }) {
+export function CaseReview({ row, busy, save, formatDate, verificationDocuments = [] }) {
   const [action, choose] = useState('');
   const [pin, setPin] = useState({ latitude: row.latitude ?? '', longitude: row.longitude ?? '' });
   const allowed = choices(row);
@@ -49,11 +49,14 @@ export function CaseReview({ row, busy, save, formatDate }) {
 
   async function submit(event) {
     event.preventDefault();
-    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    const form = new FormData(event.currentTarget);
+    const fields = Object.fromEntries(form);
     if (verification) {
       fields.latitude = Number(pin.latitude);
       fields.longitude = Number(pin.longitude);
       fields.checks = Object.fromEntries(Object.keys(checks).map(key => [key, true]));
+      if (verificationDocuments.length) fields.checks.documents = form.getAll('documents');
+      delete fields.documents;
     }
     if (await save({ action, id: row.id, type: 'applications', version: row.version, ...fields })) choose('');
   }
@@ -90,6 +93,8 @@ export function CaseReview({ row, busy, save, formatDate }) {
           encodeURIComponent(pin.latitude + ',' + pin.longitude)}>Check entered pin ↗</a>}
         {Object.entries(checks).map(([key,text]) => <label className="check" key={key === 'location' ? key + pin.latitude + pin.longitude : key}>
           <input type="checkbox" required/>{text}</label>)}
+        {verificationDocuments.map(document => <label className="check" key={document}>
+          <input type="checkbox" name="documents" value={document} required/>Checked {document}</label>)}
       </>}
       {rejection && <>
         <Dropdown label="Reason" name="reasonCode" values={rejectionReasons}/>

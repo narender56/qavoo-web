@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { accountDeletionUrl } from '../lib/contact-topics.mjs';
+import { publishedSite } from '../lib/published-site.mjs';
 import './globals.css';
 
 export const metadata = {
@@ -9,6 +10,7 @@ export const metadata = {
 };
 
 export const viewport = { themeColor: '#3a1419' };
+export const dynamic = 'force-dynamic';
 
 const footerGroups = [
   ['Qavoo', [
@@ -31,7 +33,8 @@ const footerGroups = [
   ]],
 ];
 
-export default function RootLayout({ children }) {
+export default async function RootLayout({ children }) {
+  const site = await publishedSite();
   return (
     <html lang="en-IN">
       <body>
@@ -43,7 +46,22 @@ export default function RootLayout({ children }) {
             </Link>
           </div>
         </header>
-        <main id="main">{children}</main>
+        <main id="main">
+          {(site.maintenanceEnabled || site.bannerTitle || site.bannerMessage) && (
+            <aside className="site-notices" aria-label="Qavoo notices">
+              {site.maintenanceEnabled && <div className="wrap">
+                <strong>Scheduled maintenance</strong>
+                <p>{site.maintenanceMessage || 'Some services may be temporarily unavailable.'} <Link href="/contact">Contact us</Link></p>
+              </div>}
+              {(site.bannerTitle || site.bannerMessage) && <div className="wrap">
+                {site.bannerTitle && <strong>{site.bannerTitle}</strong>}
+                {site.bannerMessage && <p>{site.bannerMessage}</p>}
+                {site.bannerLink && site.bannerLinkLabel && <a href={site.bannerLink}>{site.bannerLinkLabel}</a>}
+              </div>}
+            </aside>
+          )}
+          {children}
+        </main>
         <footer className="footer">
           <nav className="wrap footer-grid" aria-label="Footer">
             {footerGroups.map(([title, links]) => (
@@ -57,7 +75,9 @@ export default function RootLayout({ children }) {
               </div>
             ))}
           </nav>
-          <div className="wrap footer-end">Qavoo · Hyderabad, India</div>
+          <div className="wrap footer-end">Qavoo · Hyderabad, India
+            {site.contactEmail && <>{' · '}<a href={'mailto:' + site.contactEmail}>{site.contactEmail}</a></>}
+          </div>
         </footer>
       </body>
     </html>

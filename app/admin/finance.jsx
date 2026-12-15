@@ -5,14 +5,14 @@ import { Confirm, date, Tag, text, usePreviewButton } from './desk';
 import './finance.css';
 
 const reportKeys = [
-  ['captured', 'Captured payments', 'By capture date'],
+  ['captured', 'Order payments captured', 'By capture date'],
   ['completed', 'Completed order value', 'Gross value by handoff date'],
-  ['refunds', 'Confirmed refunds', 'By refund event date'],
+  ['refunds', 'Order refunds confirmed', 'By refund event date'],
   ['gst', 'Net GST allocation', 'After recorded reversals'],
   ['kitchen', 'Net kitchen earnings', 'After recorded reversals'],
-  ['revenue', 'Net Qavoo revenue', 'Fees and recorded reversals'],
+  ['revenue', 'Net order fee revenue', 'Fees and recorded reversals'],
   ['expenses', 'Approved expenses', 'By approval or reversal date'],
-  ['profit', 'Operating result', 'Recognised revenue less approved expenses'],
+  ['profit', 'Operating result', 'Order fees plus net setup revenue less approved expenses'],
   ['cash', 'Net reconciled cash', 'Matched movements only'],
   ['unallocated', 'Unallocated amount', 'Recorded amounts without a verified split'],
 ];
@@ -168,6 +168,17 @@ function Summary({ report, openJournal }) {
         ? 'The operating result is unavailable until the incomplete allocations are reviewed.'
         : 'Some recorded allocations need review.'} See reconciliation for the source records.</p>}
     </section>
+    {report.setup && <section className="finance-panel">
+      <div><h3>Setup services</h3>
+        <p>Confirmed payments remain deferred until delivery. Net revenue excludes tax and deducts refunds after delivery.</p></div>
+      <div className="finance-metrics">
+        {[['captured','Setup payments captured'],['refunds','Setup refunds confirmed'],
+          ['revenue','Net setup revenue'],['tax','Net setup tax']].map(([key,title]) =>
+          <div className="finance-metric" data-main={key === 'revenue'} key={key}>
+            <p>{title}</p><strong><Currency value={report.setup[key]}/></strong>
+          </div>)}
+      </div>
+    </section>}
     <section className="finance-panel">
       <div className="finance-heading">
         <div><h3>Account balances</h3><p>Opening, movement during the period and closing. Debits are positive and credits are negative.</p></div>

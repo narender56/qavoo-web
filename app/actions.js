@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { forwardContacts } from '../lib/support-outbox.mjs';
 import { partnerApi } from '../lib/partner-api.mjs';
+import { acceptingApplications, publishedSite, registrationNotice } from '../lib/published-site.mjs';
 import { formPath, openSubmissions, submissionIdPattern, validateSubmission } from '../lib/submissions.mjs';
 
 export async function submitEnquiry(path, deleteAccount, _previous, fields) {
@@ -15,6 +16,8 @@ export async function submitEnquiry(path, deleteAccount, _previous, fields) {
   if (errors.length) return nextState;
 
   if (path === '/partner') {
+    const site = await publishedSite();
+    if (!acceptingApplications(site)) return { ...nextState, errors:[registrationNotice(site)] };
     const { name, email, phone, kitchen, cuisine, locality, address, mapLink, fssai } = values;
     const { data, error } = await partnerApi('/partner/applications', {
       requestId: submissionId, source: 'web', consent: true,

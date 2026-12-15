@@ -111,3 +111,12 @@ test('fully refunded handoff is traceable as gross activity without adding journ
     assert.ok(output.includes('refunded-pickup') && output.includes('included in gross activity only'));
   }
 });
+
+test('setup revenues and provider cash movements stay distinct in both authorised exports', () => {
+  for (const format of [financeCsv,printableFinance]) {
+    const output = format({...report,setup:{captured:49900,refunds:149900,revenue:-12345,tax:-4500}});
+    for (const value of ['Setup payments captured','499.00','Setup refunds confirmed','1499.00',
+      'Net setup revenue','-123.45','Net setup tax','-45.00','Net order fee revenue']) assert.ok(output.includes(value),value);
+    assert.ok(!format(report).includes('Net setup revenue'));
+  }
+});

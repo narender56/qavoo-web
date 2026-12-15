@@ -91,7 +91,7 @@ function Decision({ row, section, save, busy }) {
   );
 }
 
-function Inspector({ row, section, busy, save }) {
+function Inspector({ row, section, busy, save, verificationDocuments }) {
   const application = section === 'applications';
   const location = section === 'requests';
   const kitchen = section === 'kitchens';
@@ -127,7 +127,7 @@ function Inspector({ row, section, busy, save }) {
         {location && <Details label="Request reason">{row.reason}</Details>}
         {row.decisionReason && <Details label="Review note">{row.decisionReason}</Details>}
       </dl>
-      {application ? <CaseReview {...{row,busy,save,formatDate}}/> : row.canReview && <Decision row={row} section={section} busy={busy} save={save}/>}
+      {application ? <CaseReview {...{row,busy,save,formatDate,verificationDocuments}}/> : row.canReview && <Decision row={row} section={section} busy={busy} save={save}/>}
     </article>
   );
 }
@@ -190,7 +190,8 @@ export function Queue({ data, busy, save, permissions, target }) {
         </div>
       </section>
       {detail && <button className="back-results" onClick={() => openDetail(false)}>← Back to results</button>}
-      {active ? <Inspector key={section + active.key + active.status + (active.version ?? '')} row={active} section={section} busy={busy} save={save}/>
+      {active ? <Inspector key={section + active.key + active.status + (active.version ?? '')} row={active} section={section} busy={busy} save={save}
+        verificationDocuments={data.verificationDocuments}/>
         : <div className="review-empty"><h2>{search ? 'No matching records' : 'No ' + (status ? status.toLowerCase() + ' ' : '') + sections[section].label.toLowerCase()}</h2>
           <p>{search || status ? 'Try another search or status.' : 'Refresh to check for updates.'}</p></div>}
     </div>

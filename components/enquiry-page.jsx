@@ -1,9 +1,12 @@
+import { effectiveTerms, feeTerms } from '../lib/launch.mjs';
 import { randomUUID } from 'node:crypto';
 import Image from 'next/image';
 import Link from 'next/link';
 import { submitEnquiry } from '../app/actions';
 import { openSubmissions, submissionIdPattern } from '../lib/submissions.mjs';
 import { accountDeletionUrl } from '../lib/contact-topics.mjs';
+import { acceptingApplications, registrationNotice } from '../lib/published-site.mjs';
+import { AppStoreLinks } from './app-store-links';
 import { EnquiryForm } from './enquiry-form';
 import { Intro } from './intro';
 
@@ -17,8 +20,9 @@ function getReceipt(path, reference) {
   }
 }
 
-export function EnquiryPage({ path, reference, deleteAccount = false, initialTopic }) {
+export function EnquiryPage({ path, reference, launch, site = {}, deleteAccount = false, initialTopic }) {
   const partner = path === '/partner';
+  const open = !partner || acceptingApplications(site);
   const receipt = !partner && getReceipt(path, reference);
   if (receipt) {
     return (
@@ -45,9 +49,24 @@ export function EnquiryPage({ path, reference, deleteAccount = false, initialTop
           <>
             <Intro
               kicker="Kitchen partners"
-              title={<>Cook for your <em>neighbourhood.</em></>}
-              lead="Tell us about your kitchen and the food you’d like to serve. We’ll verify your phone number and location before you can sign in to Qavoo Partner. After approval, request any address changes through the app."
+              title={<>Grow your kitchen <em>with Qavoo</em></>}
+              lead="Set your own prices and offers, manage pickup and delivery, and track your monthly settlements."
             />
+            <section className="launch-offer" aria-labelledby="launch-heading">
+              <h2 id="launch-heading">{site.publicPlanTitle || 'Start selling for ₹0'}</h2>
+              <p>{site.publicPlanDescription || 'Launch · Self-service for every kitchen, including restaurants.'}</p>
+              <dl>
+                {[['Application','₹0'],['Setup','₹0'],['Monthly','₹0'],['Order commission','0%']].map(([key,value]) =>
+                  <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
+              </dl>
+              {open ? <a className="button" href="#kitchen-application">Join Qavoo for free</a> :
+                <Link className="button" href="/partner/track">Track an existing application</Link>}
+              <p>{feeTerms(launch)}</p>
+              <small>{effectiveTerms(launch)}</small>
+              <div><Link href="/partner/payment-terms">Payment terms</Link> · <Link href="/faq#partner-settlements">Partner FAQ</Link></div>
+            </section>
+            <AppStoreLinks site={site} partner />
+            <p className="launch-next">We’ll verify your phone and kitchen location before you can sign in. After approval, choose Launch in Qavoo Partner and complete payout verification. Request any address changes in the app.</p>
             <Image className="form-photo" src="/assets/kitchen.jpg" alt="A home-cooked meal being prepared" width={504} height={504} unoptimized />
           </>
         ) : deleteAccount ? (
@@ -61,6 +80,7 @@ export function EnquiryPage({ path, reference, deleteAccount = false, initialTop
               <h2>What happens next</h2>
               <p>Save your receipt and verify the request in the matching app. Support must confirm ownership before any account changes. Order, payment and dispute records may need to be retained.</p>
               <p>Never include a password, UPI PIN or one-time code.</p>
+              {site.deletionMessage && <p className="published-copy">{site.deletionMessage}</p>}
               <Link href="/contact">Back to Contact Us</Link>
             </section>
           </>
@@ -74,24 +94,29 @@ export function EnquiryPage({ path, reference, deleteAccount = false, initialTop
             </section>
             <p className="lead">
               For orders, payments, or other questions, use the contact form or email{' '}
-              <a href="mailto:qavooapp@gmail.com">qavooapp@gmail.com</a>.
+              <a href={'mailto:' + (site.contactEmail || 'qavooapp@gmail.com')}>{site.contactEmail || 'qavooapp@gmail.com'}</a>.
               {' '}Include your order reference if you have it.
             </p>
             <section className="office" id="office">
               <h2>Office location</h2>
-              <p>Qavoo’s launch area is Hyderabad, Telangana, India. An office address for visits has yet to be announced.</p>
-              <a href="https://www.google.com/maps/search/?api=1&query=Hyderabad%2C%20Telangana%2C%20India">View Hyderabad on Maps</a>
+              <p className="published-copy">{site.officeAddress || 'Qavoo’s launch area is Hyderabad, Telangana, India. An office address for visits has yet to be announced.'}</p>
+              <a href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(site.officeAddress || 'Hyderabad, Telangana, India')}>
+                {site.officeAddress ? 'View office on Maps' : 'View Hyderabad on Maps'}
+              </a>
             </section>
           </>
         )}
       </div>
-      <EnquiryForm
+      {open ? <EnquiryForm
         path={path}
         deleteAccount={deleteAccount}
         initialTopic={initialTopic}
         action={submitEnquiry.bind(null, path, deleteAccount)}
         submissionId={randomUUID()}
-      />
+      /> : <section id="kitchen-application" className="form-card">
+        <h2>New applications paused</h2><p>{registrationNotice(site)}</p>
+        <Link className="button button-outline" href="/contact">Contact us</Link>
+      </section>}
     </div>
   );
 }

@@ -1,11 +1,11 @@
-const stores = [
-  { name: 'Google Play', url: process.env.QAVOO_GOOGLE_PLAY_URL },
-  { name: 'App Store', url: process.env.QAVOO_APP_STORE_URL },
-];
-
-export function AppStoreLinks() {
+export function AppStoreLinks({ site = {}, partner = false }) {
+  const stores = [
+    { name: 'Google Play', url: partner ? site.partnerAndroidUrl : site.customerAndroidUrl || process.env.QAVOO_GOOGLE_PLAY_URL },
+    { name: 'App Store', url: partner ? site.partnerIosUrl : site.customerIosUrl || process.env.QAVOO_APP_STORE_URL },
+  ];
+  if (partner && !stores.some(store => store.url)) return null;
   return (
-    <ul className="app-store-links" aria-label="Qavoo app downloads">
+    <ul className="app-store-links" aria-label={partner ? 'Qavoo Partner downloads' : 'Qavoo app downloads'}>
       {stores.map(({ name, url }) => {
         const label = (
           <>

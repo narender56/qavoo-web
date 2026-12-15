@@ -26,6 +26,8 @@ const requests = [];
 const contactId = randomUUID();
 let staffScope = 'GLOBAL';
 let apiError;
+let published;
+let verifyApplications = false;
 const api = createBackend(async (req, res) => {
   let payload = '';
   for await (const chunk of req) payload += chunk;
@@ -34,6 +36,14 @@ const api = createBackend(async (req, res) => {
   if (apiError) {
     res.statusCode = 409;
     res.end(JSON.stringify({ code: apiError, message: 'Sensitive backend detail' }));
+  } else if (req.url === '/published') {
+    res.end(JSON.stringify(published ?? {values:{},versions:{}}));
+  } else if (req.url === '/commercial/plans') {
+    res.end(JSON.stringify({ termsVersion:'pricing-test-v2', terms:'Restricted staff copy', effectiveAt:'2026-03-01T00:00:00Z',
+      gstBasisPoints:500, platformFeePaise:550, offers:[
+        { id:'LAUNCH', setupPaise:0,monthlyPaise:0,totalPaise:0,taxPaise:0 },
+        { id:'ASSISTED',name:'Private service offer',totalPaise:49900 },
+      ] }));
   } else if (req.url === '/support/contact') {
     res.end(JSON.stringify({ id:contactId, status:'RECEIVED' }));
   } else if (req.url === '/partner/applications') {
@@ -70,7 +80,7 @@ const api = createBackend(async (req, res) => {
   } else if (req.url === '/admin/session') {
     res.end(JSON.stringify({ grants:[{ scope:{ type:staffScope }, permissions:['support.manage','support.read'] }] }));
   } else if (req.url === '/admin/partners') {
-    res.end(JSON.stringify({ applications: [{ id: applicationId }], kitchens: [], requests: [] }));
+    res.end(JSON.stringify({ applications: [{ id: applicationId, ...(verifyApplications && {canVerify:true}) }], kitchens: [], requests: [] }));
   } else res.end(JSON.stringify({ status: 'APPROVED' }));
 });
 
@@ -175,6 +185,80 @@ test('renders all public pages with footer navigation and a header wordmark that
   assert.equal((await fetch(origin + '/.data/submissions.sqlite')).status, 404);
 });
 
+test('only Launch and current customer fees are public, including on preview-like URLs', async () => {
+  for (const page of ['/partner?demo=1','/partner/payment-terms','/faq','/terms']) {
+    const start = requests.length;
+    const html = await (await fetch(origin + page)).text();
+    assert.match(html,/₹5.5 platform fee/);
+    if (page !== '/terms') {
+      assert.match(html,/pricing-test-v2/);
+      assert.match(html,/₹0/);
+    }
+    assert.doesNotMatch(html,/Private service offer|Restricted staff copy|Assisted Setup|Restaurant Setup/);
+    for (const path of ['/commercial/plans','/published']) {
+      assert.deepEqual(requests.slice(start).find(request => request.path === path),{path,body:'',auth:undefined});
+    }
+  }
+  apiError = 'PRICING_CHANGED';
+  try {
+    const fallback = await (await fetch(origin + '/partner')).text();
+    assert.match(fallback,/Current rates are temporarily unavailable/);
+    assert.match(fallback,/Join Qavoo for free/);
+    assert.doesNotMatch(fallback,/Sensitive backend detail/);
+  } finally { apiError = null; }
+});
+
+test('only effective website copy is visible and a signup pause preserves tracking and deletion', async () => {
+  const form = await nativeForm('/partner', {
+    name:'Test chef', email:'chef@example.invalid', phone:'9876543210', kitchen:'Pause Kitchen', locality:'Hyderabad',
+    cuisine:'Test dishes', address:'24 Test Street', businessType:'HOME_KITCHEN', taxStatus:'NOT_REGISTERED',
+    consent:'yes', mapLink:'https://maps.app.goo.gl/example', fssai:'01234567890123',
+  });
+  published = {
+    values:{
+      serviceCities:'Hyderabad\nWarangal', contactEmail:'contact@qavoo.example', officeAddress:'12 Test Office Road',
+      publicPlanTitle:'Launch in your neighbourhood', publicPlanDescription:'Published description of Launch.',
+      maintenanceEnabled:true, maintenanceMessage:'Scheduled service work this evening.',
+      registrationEnabled:false, registrationMessage:'New applicants can return on Friday.',
+      bannerTitle:'Local opening', bannerMessage:'Pick-up is now available.',
+      bannerLink:'https://qavoo.example/faq', bannerLinkLabel:'See the details',
+      faqContent:'Which areas are open?\nHyderabad and Warangal.',
+      generalTerms:'New terms heading\nPublished general terms text.',
+      paymentTerms:'Current payment heading\nPublished settlement text.',
+      privacyWebsite:'Published website privacy text.', privacyCustomer:'Published customer privacy text.',
+      privacyPartner:'Published partner privacy text.', deletionMessage:'Use your registered email when contacting support.',
+      customerAndroidUrl:'https://play.google.com/store/apps/details?id=com.qavoo',
+      customerIosUrl:'https://lookalike.example/app', partnerIosUrl:'https://apps.apple.com/in/app/qavoo-partner/id123456',
+      internalMarker:'Unpublished private draft',
+    },
+    drafts:[{ value:'Unpublished private draft' }],
+  };
+  try {
+    for (const [path, markers] of [
+      ['/', [/Warangal/, /Local opening/, /Scheduled service work this evening/, /https:\/\/play\.google\.com\/store\/apps/, /See the details/]],
+      ['/faq', [/Which areas are open\?/, /Hyderabad and Warangal/]],
+      ['/terms', [/Published general terms text/]],
+      ['/partner/payment-terms', [/Published settlement text/]],
+      ['/privacy', [/Published website privacy text/]],
+      ['/privacy/customer', [/Published customer privacy text/]],
+      ['/privacy/partner', [/Published partner privacy text/]],
+      ['/contact', [/mailto:contact@qavoo\.example/, /12 Test Office Road/]],
+      ['/contact?topic=delete-account', [/Use your registered email/, /<form\b/, /Request account deletion/]],
+      ['/partner', [/Launch in your neighbourhood/, /Published description of Launch/, /Track an existing application/, /New applications paused/, /https:\/\/apps\.apple\.com\/in\/app\/qavoo-partner/]],
+    ]) {
+      const html = await (await fetch(origin + path)).text();
+      markers.forEach(marker => assert.match(html, marker, path));
+      assert.doesNotMatch(html, /Unpublished private draft|lookalike\.example/);
+      if (path === '/partner') assert.doesNotMatch(html, /<form\b|Kitchen partner application/);
+    }
+    published.values.maintenanceEnabled = false;
+    const start = requests.length;
+    const oldPage = await (await submit('/partner', form)).text();
+    assert.match(oldPage, /New applicants can return on Friday/);
+    assert.ok(!requests.slice(start).some(request => request.path === '/partner/applications'));
+  } finally { published = null; }
+});
+
 test('ordering pages explain payment first and agree on cancellations and refunds', async () => {
   for (const path of ['/', '/about', '/terms', '/faq']) {
     const page = await (await fetch(origin + path)).text();
@@ -224,6 +308,25 @@ test('explains monthly settlements in partner terms and the FAQ', async () => {
   assert.match(legal, /href="\/privacy\/customer"/);
   assert.match(legal, /href="\/privacy\/partner"/);
   assert.match(legal, /href="\/contact\?topic=delete-account"/);
+});
+
+test('default FAQ and terms use effective order and settlement timings when no edited copy is published', async () => {
+  published = {values:{decisionMinutes:12,cancelSeconds:45,refundHours:48,settlementDay:7}};
+  try {
+    for (const path of ['/terms','/faq']) {
+      const html = await (await fetch(origin + path)).text();
+      assert.match(html,/12 minutes from receiving the paid order/);
+      assert.match(html,/first 45 seconds after payment succeeds/);
+      assert.match(html,/48 hours of provider acknowledgement/);
+      assert.doesNotMatch(html,/10 minutes from receiving the paid order|first 30 seconds after payment succeeds|72 hours of initiation/);
+      if (path === '/faq') assert.match(html,/day 7 of each month/);
+    }
+    const partnerTerms = await (await fetch(origin + '/partner/payment-terms')).text();
+    assert.match(partnerTerms,/day 7 of each month/);
+    assert.match(partnerTerms,/12 minutes from receiving the paid order/);
+    assert.match(partnerTerms,/45-second cancellation window closes/);
+    assert.doesNotMatch(partnerTerms,/first calendar day of each month|30-second cancellation window/);
+  } finally { published = null; }
 });
 
 test('publishes separate app privacy policies with privacy and deletion contact options', async () => {
@@ -311,7 +414,7 @@ test('accepts account deletion requests through a direct Contact Us link', async
   const receiptHtml = await receipt.text();
   assert.match(receiptHtml, /Account deletion request received/);
   assert.ok(receiptHtml.includes(contactId));
-  assert.deepEqual(requests.at(-1), { path:'/support/contact', auth:undefined, body:{
+  assert.deepEqual(requests.findLast(request => request.path === '/support/contact'), { path:'/support/contact', auth:undefined, body:{
     requestId:body.get('submissionId'), topic:'DELETE_ACCOUNT', app:'partner', phone:'+919876543210',
     name:'Test customer', email:'qa@example.invalid', message:'Request to delete my account and associated personal data.',
   }});
@@ -410,7 +513,7 @@ test('sends validated applications to the common intake with a status-neutral re
     assert.match(await (await submit('/partner', form)).text(), expected);
     form.set(field, fields[field]);
   }
-  assert.equal(requests.length, count);
+  assert.ok(requests.slice(count).every(request => ['/commercial/plans','/published'].includes(request.path) && !request.body));
   apiError = 'INTERNAL';
   const unavailable = await (await submit('/partner', form)).text();
   apiError = null;
@@ -422,8 +525,9 @@ test('sends validated applications to the common intake with a status-neutral re
   assert.doesNotMatch(html, /Pending review/);
   assert.ok(html.includes(applicationId));
   assert.doesNotMatch(html, /qa@example.invalid|9876543210/);
-  assert.deepEqual(requests.at(-2), requests.at(-1));
-  assert.deepEqual(requests.at(-1), {
+  const applications = requests.filter(req => req.path === '/partner/applications');
+  assert.deepEqual(applications.at(-2), applications.at(-1));
+  assert.deepEqual(applications.at(-1), {
     path: '/partner/applications', auth: undefined,
     body: { ...fields, source: 'web', consent: true, phone: '+91' + fields.phone, requestId: form.get('submissionId') },
   });
@@ -479,6 +583,25 @@ test('protects review records and verifies decisions before proxying to the part
   assert.equal(view.status, 200);
   assert.match(view.headers.get('cache-control'), /no-store/);
   assert.equal(requests.at(-1).path, '/admin/operations');
+  const publishing = await fetch(origin + '/admin/api?view=publishing', {headers:{Cookie:cookie}});
+  assert.equal(publishing.status, 200);
+  assert.match(publishing.headers.get('cache-control'), /no-store/);
+  assert.deepEqual(requests.at(-1), {path:'/admin/publishing',auth:'Bearer ' + staffToken,body:{action:'DESK'}});
+  const change = {
+    action:'PREVIEW', kind:'CONTENT',key:'bannerTitle',scope:'GLOBAL',value:'Qavoo notice',revision:4,
+    effectiveAt:null,expiresAt:null,reason:'Preview a local announcement.',requestId:randomUUID(),
+  };
+  assert.equal((await admin({type:'publishing',...change})).status,401);
+  assert.equal((await admin({type:'publishing',...change},cookie,'https://other.invalid')).status,403);
+  assert.equal((await admin({type:'publishing',...change,scope:'KITCHEN:4'},cookie)).status,400);
+  assert.equal((await admin({type:'publishing',...change,actorId:'forged',approvedBy:'forged'},cookie)).status,200);
+  assert.deepEqual(requests.at(-1), {path:'/admin/publishing',auth:'Bearer ' + staffToken,body:change});
+  verifyApplications = true;
+  published = {values:{verificationDocuments:'Business registration, Pickup handover'}};
+  try {
+    const review = await admin(null,cookie);
+    assert.deepEqual((await review.json()).verificationDocuments, ['Business registration','Pickup handover']);
+  } finally { verifyApplications = false; published = null; }
   for (const [action, endpoint, body] of [
     ['PHONE_SEARCH', 'search', {phone:'+919876543210'}],
     ['TASK', 'task', {id:'application:' + applicationId, version:0, stage:'OPEN', ownerId:null}],
@@ -503,7 +626,7 @@ test('protects review records and verifies decisions before proxying to the part
  },
     });
   }
-  const checks = { phone:true, location:true, licensing:true, tax:true };
+  const checks = { phone:true, location:true, licensing:true, tax:true, documents:['Business registration','Pickup handover'] };
   const verification = { ...approval, action:'RECORD_VERIFICATION', checks, evidence:reason, version:2 };
   for (const invalid of [{ latitude:91 }, { version:-1 }, { checks:{ ...checks, tax:false } }, { evidence: 'no' }]) {
     assert.equal((await admin({ ...verification, ...invalid }, cookie)).status, 400);
@@ -558,6 +681,23 @@ test('protects review records and verifies decisions before proxying to the part
   assert.equal(finance.status,200);
   assert.match(finance.headers.get('cache-control'), /no-store/);
   assert.deepEqual(requests.at(-1), { path:'/admin/finance', auth:'Bearer ' + staffToken, body:{action:'REPORT',period:'MONTH'} });
+  for (const [view,path] of [['pricing','/admin/pricing'],['setup','/admin/commercial/work']]) {
+    const endpoint = origin + '/admin/api?view=' + view;
+    assert.equal((await fetch(endpoint)).status,401);
+    const response = await fetch(endpoint,{headers:{Cookie:cookie}});
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    assert.deepEqual(requests.at(-1),{path,auth:'Bearer ' + staffToken,body:view === 'pricing' ? {action:'DESK'} : ''});
+    const body = view === 'pricing' ? {action:'APPROVE',requestId:randomUUID(),reason,catalogVersion:'v2'}
+      : {action:'DELIVER_SETUP',requestId:randomUUID(),reason,version:0,kitchenId:'test',id:'setup-1'};
+    const input = {...body,type:view,actorId:'forged',demo:true,platformFeePaise:0};
+    assert.equal((await admin(input)).status,401);
+    assert.equal((await admin(input,cookie,'https://other.invalid')).status,403);
+    assert.equal((await admin(input,cookie)).status,200);
+    assert.deepEqual(requests.at(-1),{path,auth:'Bearer ' + staffToken,body});
+  }
+  assert.equal((await admin({type:'setup',action:'DESK',kitchenId:'unit-2'},cookie)).status,200);
+  assert.equal(requests.at(-1).path,'/admin/commercial/work?kitchenId=unit-2');
   const settlements = await fetch(origin + '/admin/api?view=settlements',{ headers:{ Cookie:cookie } });
   assert.equal(settlements.status,200);
   assert.match(settlements.headers.get('cache-control'), /no-store/);
@@ -571,7 +711,7 @@ test('protects review records and verifies decisions before proxying to the part
     assert.equal((await admin(input,cookie)).status,200);
     assert.deepEqual(requests.at(-1), { path:'/admin/settlements', auth:'Bearer ' + staffToken, body:{...body,type:resource} });
   }
-  for (const type of ['orders','customers','support','finance','settlements']) {
+  for (const type of ['orders','customers','support','finance','settlements','pricing','setup']) {
     assert.equal((await admin({type,action:'REFUND',id:'case',version:1},cookie)).status,400);
   }
   apiError = 'PARTNER_OPEN_PICKUPS';

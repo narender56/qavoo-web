@@ -1,0 +1,12 @@
+.admin .commercial :is(input,textarea,select,fieldset) { min-width: 0; max-width: 100%; }
+.admin .commercial .commercial-terms { white-space: pre-wrap; color: #355570; line-height: 1.55; }
+.commercial .finance-record > summary { cursor: pointer; }
+.commercial .finance-record > summary > span { max-width: calc(100% - 1.5rem); vertical-align: middle; }
+.commercial .finance-record > summary small { min-width: 0; }
+.commercial .finance-metric { line-height: 1.45; }
+.admin .commercial .finance-metric[data-main=true] { border-color: #b6e4d7; color: #005d4d; background: #eafaf5; }
+.admin .commercial .finance-metric[data-main=true] small { color: #005d4d; }
+.admin .commercial .finance-metric small { line-height: 1.4; }
+.commercial .desk-columns { min-width: 0; }
+.commercial .desk-detail { min-width: 0; }
+.commercial .desk-detail p { line-height: 1.5; }

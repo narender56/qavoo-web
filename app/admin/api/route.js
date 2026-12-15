@@ -1,5 +1,8 @@
+import { pricingBody, setupBody } from '../../../lib/commercial.mjs';
 import { settlementBody } from '../../../lib/settlements.mjs';
 import { orderBody } from '../../../lib/orders.mjs';
+import { publishingBody } from '../../../lib/publishing.mjs';
+import { publishedSite, verificationChecklist } from '../../../lib/published-site.mjs';
 import { financeBody } from '../../../lib/finance.mjs';
 import { customerBody, supportBody } from '../../../lib/service-desk.mjs';
 import { openSubmissions } from '../../../lib/submissions.mjs';
@@ -42,7 +45,7 @@ function unauthorized() {
 }
 
 const reads = new Map([
-  ['orders', 'orders'],
+  ['setup', 'commercial/work'], ['orders', 'orders'],
   ['customers', 'customers'], ['closures', 'customers'], ['support', 'support'],
   ['controls', 'kitchen-controls'], ['operations', 'operations'], ['session', 'session'], ['reviews', 'partners'], ['staff', 'staff'], ['audit', 'audit'],
 ]);
@@ -52,13 +55,18 @@ export async function GET(request) {
   const token = session(request);
   if (!token) return unauthorized();
   const view = request.nextUrl.searchParams.get('view') ?? 'reviews';
+  if (view === 'publishing') return change('publishing', { action:'DESK' }, token);
   if (view === 'settlements') return change('settlements', { action:'DESK' }, token);
+  if (view === 'pricing') return change('pricing', { action:'DESK' }, token);
   if (view === 'finance') return change('finance', { action:'REPORT', period:'MONTH' }, token);
   const path = reads.get(view);
   if (!path) return fail('Unknown section.', 400);
   const { data, error, status } = await partnerApi('/admin/' + path, undefined, token);
   if (status === 401) return unauthorized();
   if (error) return fail(error, status || 502);
+  if (path === 'partners' && data.applications?.some(row => row.canVerify)) {
+    data.verificationDocuments = verificationChecklist((await publishedSite()).verificationDocuments);
+  }
   if (path === 'support' && data.permissions?.canManage) {
     // Limit local outbox access to global staff. Kitchen-scoped reviewers
     // must not see the number of unverified web contacts.
@@ -153,7 +161,12 @@ function applicationReview(input, token) {
         !Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
       return fail('Confirm all checks and enter a valid map pin.', 400);
     }
-    body.checks = fields(body.checks, required);
+    const { documents } = body.checks;
+    if (documents !== undefined && (!Array.isArray(documents) || documents.length > 8 ||
+        documents.some(value => typeof value !== 'string' || !/^[\p{L}\p{N} ()_-]{2,48}$/u.test(value)))) {
+      return fail('Check the verification documents.',400);
+    }
+    body.checks = { ...fields(body.checks, required), ...(documents !== undefined && { documents }) };
   }
   if (names.includes('message') && !validText(body.message)) return fail('Provide a message in 10–300 characters.', 400);
   if (names.includes('evidence') && !(action === 'REQUEST_INFORMATION' && !body.evidence) && !validText(body.evidence)) {
@@ -168,10 +181,11 @@ export async function POST(request) {
     return fail('Expected JSON.', 415);
   }
   const length = Number(request.headers.get('content-length'));
-  if (!length || length > 8192) return fail('Invalid request size.', 413);
+  if (!length || length > 65536) return fail('Invalid request size.', 413);
   const input = await request.json().catch(() => null);
   if (!input || typeof input !== 'object') return fail('Invalid request.', 400);
   const { type, id, action } = input;
+  if (type !== 'publishing' && length > 8192) return fail('Invalid request size.', 413);
   if (publicActions.has(action)) return authenticate(request, input, publicActions.get(action));
   const token = session(request);
   if (action === 'LOGOUT') {
@@ -179,9 +193,26 @@ export async function POST(request) {
     return setSession(reply({ signedIn: false }));
   }
   if (!token) return unauthorized();
+  if (type === 'publishing') {
+    const body = publishingBody(input);
+    return body ? change('publishing',body,token) : fail('Check the publishing action and its details.',400);
+  }
   if (type === 'settlements') {
     const body = settlementBody(input);
     return body ? change('settlements', body, token) : fail('Check the settlement action, references and required fields.',400);
+  }
+  if (type === 'pricing') {
+    const body = pricingBody(input);
+    return body ? change('pricing',body,token) : fail('Check prices, terms and the effective date.',400);
+  }
+  if (type === 'setup') {
+    const body = setupBody(input);
+    if (!body) return fail('Check the service, action and evidence.',400);
+    if (action === 'DESK') {
+      const query = body.kitchenId ? '?kitchenId=' + encodeURIComponent(body.kitchenId) : '';
+      return change('commercial/work' + query,undefined,token);
+    }
+    return change('commercial/work',body,token);
   }
   if (type === 'finance') {
     const body = financeBody(input);
