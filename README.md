@@ -19,7 +19,7 @@ Use the apps checkout’s `node tool/partner_local.mjs` launcher for first-time 
 
 [Kitchen applications](http://127.0.0.1:4177/partner) go directly from the website server to the same intake as the Partner app. The website displays the reference after the service accepts the application. The local website inbox does not store a second copy.
 
-Open [Kitchen reviews](http://127.0.0.1:4177/admin) and activate the one-use invitation with a password and an authenticator app. Sign in with an individual staff account for subsequent reviews. Check the applicant’s phone and address independently, confirm the map pin, then approve or give a rejection reason. Review relocation requests under **Location changes**. Use **Kitchens** to suspend or restore access. Application and location counters show pending reviews. Select **All statuses** to see completed reviews.
+Open [Kitchen reviews](http://127.0.0.1:4177/admin) and activate the one-use invitation with a password and an authenticator app. Sign in with an individual staff account for subsequent reviews. Start a review and record the phone, location, licence and tax checks before approving. Return incomplete cases for information or reject with an applicant-facing explanation and private evidence. Applicants can [track a case](http://127.0.0.1:4177/partner/track) using the reference and the configured test phone and code. A second authorized reviewer must handle an appeal. Use **Kitchen setup** for payout verification, photos, bans and holds. Review moves under **Location changes** and temporary suspensions under **Kitchens**.
 
 The dashboard is loopback-only. A one-hour HTTP-only cookie carries an individual backend session. Sign-out, expiry, employee disablement and session revocation invalidate access. Owner-only access controls include department creation, role configuration, invitations and grant expiry. Scopes cover global, kitchen and department access. No email is sent. Keep the private invitation out of URLs and logs.
 
@@ -41,7 +41,13 @@ Set `QAVOO_GOOGLE_PLAY_URL` and `QAVOO_APP_STORE_URL` to the public listings for
 
 The public deletion request URL is `https://YOUR-DOMAIN/contact?topic=delete-account` once deployed. Contact Us also links directly to the form. It accepts requests for Qavoo and Qavoo Partner and assigns each request a reference.
 
-Requests appear in `npm run submissions` under the topic `Delete account request`. An operator needs to monitor this inbox, verify account ownership, and process account and associated data deletion. Form submission itself only records the request. Before app-store submission, connect the apps’ in-app account deletion entry points and confirm the operational process and published retention details.
+New contacts and deletion requests are saved locally and forwarded to the local support service. Website requests start as unverified. A signed-in person who provided the matching registered number and app can claim the receipt in that app. Staff can read the original web message and contact details, which stay private even after a claim. A website submission cannot close or delete an account.
+
+When the service is offline, the receipt shows a website reference. A global support manager with read access can retry up to ten queued requests at a time from **Support desk**. Reopening the receipt shows the case reference after sync. Older submissions remain in the private website inbox and are not automatically imported.
+
+## Local service desk
+
+In `/admin`, **Customers** shows masked accounts, notices, independent ban and appeal reviews, and history according to the operator’s access. **Account requests** previews holds and retained records for authenticated requests. Reviewing a request marks it ready for manual follow-up and does not erase records. **Support desk** separates staff notes from in-app replies. Only a verified case can receive a reply. Assignment, status changes and first response targets require their own permissions. The desk cannot change payments, send external messages or initiate refunds.
 
 ## Homepage image
 

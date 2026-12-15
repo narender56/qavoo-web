@@ -21,7 +21,10 @@ const token = randomBytes(32).toString('hex');
 const staffToken = randomBytes(32).toString('hex');
 let active = false;
 const applicationId = randomUUID();
+const caseToken = randomBytes(32).toString('hex');
 const requests = [];
+const contactId = randomUUID();
+let staffScope = 'GLOBAL';
 let apiError;
 const api = createBackend(async (req, res) => {
   let payload = '';
@@ -31,8 +34,20 @@ const api = createBackend(async (req, res) => {
   if (apiError) {
     res.statusCode = 409;
     res.end(JSON.stringify({ code: apiError, message: 'Sensitive backend detail' }));
+  } else if (req.url === '/support/contact') {
+    res.end(JSON.stringify({ id:contactId, status:'RECEIVED' }));
   } else if (req.url === '/partner/applications') {
     res.end(JSON.stringify({ id: applicationId, status: 'PENDING' }));
+  } else if (req.url === '/partner/applicant') {
+    const { action, code } = JSON.parse(payload);
+    if (action === 'SEND_CODE') res.end(JSON.stringify({ challengeToken: 'challenge' }));
+    else if (action === 'VERIFY_CODE' ? code !== '123456' : req.headers.authorization !== 'Bearer ' + caseToken) {
+      res.statusCode = 401;
+      res.end(JSON.stringify({ code: 'APPLICANT_AUTH_INVALID' }));
+    } else res.end(JSON.stringify({ token: caseToken, case: {
+      id: applicationId, version: 1, stage: 'INFORMATION_REQUIRED', fields: { kitchen: 'Test Kitchen', phone: 'secret' },
+      evidence: 'internal only', history: [{ stage: 'UNDER_REVIEW', at: '2026-01-01', reviewerId: 'private' }],
+    }}));
   } else if (req.url === '/admin/auth/login') {
     if (JSON.parse(payload).password !== password) {
       res.statusCode = 401;
@@ -50,6 +65,10 @@ const api = createBackend(async (req, res) => {
   } else if (req.url === '/admin/auth/logout') {
     active = false;
     res.end('{}');
+  } else if (req.url === '/admin/support' && req.method === 'GET') {
+    res.end(JSON.stringify({ cases:[], permissions:{canManage:true} }));
+  } else if (req.url === '/admin/session') {
+    res.end(JSON.stringify({ grants:[{ scope:{ type:staffScope }, permissions:['support.manage','support.read'] }] }));
   } else if (req.url === '/admin/partners') {
     res.end(JSON.stringify({ applications: [{ id: applicationId }], kitchens: [], requests: [] }));
   } else res.end(JSON.stringify({ status: 'APPROVED' }));
@@ -291,6 +310,11 @@ test('accepts account deletion requests through a direct Contact Us link', async
   const receipt = await fetch(new URL(response.headers.get('location'), origin));
   const receiptHtml = await receipt.text();
   assert.match(receiptHtml, /Account deletion request received/);
+  assert.ok(receiptHtml.includes(contactId));
+  assert.deepEqual(requests.at(-1), { path:'/support/contact', auth:undefined, body:{
+    requestId:body.get('submissionId'), topic:'DELETE_ACCOUNT', app:'partner', phone:'+919876543210',
+    name:'Test customer', email:'qa@example.invalid', message:'Request to delete my account and associated personal data.',
+  }});
   assert.doesNotMatch(receiptHtml, /9876543210|qa@example\.invalid/);
   const retry = await submit(path, body);
   assert.equal(retry.headers.get('location'), response.headers.get('location'));
@@ -365,10 +389,11 @@ test('excludes the local enquiry database from production traces', async () => {
   }
 });
 
-test('sends validated applications to the common intake and shows only a pending receipt', async () => {
+test('sends validated applications to the common intake with a status-neutral receipt', async () => {
   const fields = {
     name: 'Test chef', email: 'qa@example.invalid', phone: '9876543210', kitchen: 'Test Kitchen',
     locality: 'Hyderabad', cuisine: 'Test dishes', address: '24 Test Street',
+    businessType: 'HOME_KITCHEN', taxStatus: 'NOT_REGISTERED',
     consent: 'yes', mapLink: 'https://maps.app.goo.gl/example', fssai: '01234567890123',
   };
   const form = await nativeForm('/partner', fields);
@@ -376,6 +401,8 @@ test('sends validated applications to the common intake and shows only a pending
   for (const [field, invalid, expected] of [
     ['kitchen', '', /Kitchen name is required/],
     ['address', ' ', /Full kitchen address is required/],
+    ['businessType', 'BUSINESS', /Choose a business type/],
+    ['taxStatus', 'OTHER', /Choose a GST registration status/],
     ['mapLink', 'https://www.google.com.evil.example/maps', /HTTPS Google Maps/],
     ['fssai', '123', /14-digit FSSAI/],
   ]) {
@@ -391,7 +418,8 @@ test('sends validated applications to the common intake and shows only a pending
   assert.doesNotMatch(unavailable, /Application received|Sensitive backend detail/);
   const html = await (await submit('/partner', form)).text();
   assert.match(html, /Application received/);
-  assert.match(html, /Pending review/);
+  assert.match(html, /Verify your number to see the current status/);
+  assert.doesNotMatch(html, /Pending review/);
   assert.ok(html.includes(applicationId));
   assert.doesNotMatch(html, /qa@example.invalid|9876543210/);
   assert.deepEqual(requests.at(-2), requests.at(-1));
@@ -447,9 +475,23 @@ test('protects review records and verifies decisions before proxying to the part
   assert.match(queue.headers.get('cache-control'), /no-store/);
   assert.deepEqual(await queue.json(), { applications: [{ id: applicationId }], kitchens: [], requests: [] });
   assert.equal(requests.at(-1).auth, 'Bearer ' + staffToken);
+  const view = await fetch(origin + '/admin/api?view=operations', {headers:{Cookie:cookie}});
+  assert.equal(view.status, 200);
+  assert.match(view.headers.get('cache-control'), /no-store/);
+  assert.equal(requests.at(-1).path, '/admin/operations');
+  for (const [action, endpoint, body] of [
+    ['PHONE_SEARCH', 'search', {phone:'+919876543210'}],
+    ['TASK', 'task', {id:'application:' + applicationId, version:0, stage:'OPEN', ownerId:null}],
+  ]) {
+    const input = { action, ...body, scope:'GLOBAL', actorId:'forged' };
+    assert.equal((await admin(input, '', origin)).status, 401);
+    assert.equal((await admin(input, cookie, 'https://other.invalid')).status, 403);
+    assert.equal((await admin(input, cookie)).status, 200);
+    assert.deepEqual(requests.at(-1), { path:'/admin/operations/' + endpoint, auth:'Bearer ' + staffToken, body });
+  }
   const reason = 'Please supply an accurate address.';
   for (const [type, action] of [
-    ['applications', 'APPROVE'], ['applications', 'REJECT'], ['kitchens', 'SUSPEND'], ['kitchens', 'REINSTATE'],
+    ['kitchens', 'SUSPEND'], ['kitchens', 'REINSTATE'],
     ['location-requests', 'APPROVE'], ['location-requests', 'REJECT'],
   ]) {
     const result = await admin({ ...approval, action, type, reason, unexpected: true }, cookie);
@@ -458,8 +500,54 @@ test('protects review records and verifies decisions before proxying to the part
       path: '/admin/' + type + '/' + applicationId, auth: 'Bearer ' + staffToken,
       body: { action, ...(['REJECT', 'SUSPEND'].includes(action) && { reason }),
         ...(action === 'APPROVE' && { verified: true }),
-        ...(action === 'APPROVE' && type === 'applications' && { latitude: 17.2, longitude: 78.9 }) },
+ },
     });
+  }
+  const checks = { phone:true, location:true, licensing:true, tax:true };
+  const verification = { ...approval, action:'RECORD_VERIFICATION', checks, evidence:reason, version:2 };
+  for (const invalid of [{ latitude:91 }, { version:-1 }, { checks:{ ...checks, tax:false } }, { evidence: 'no' }]) {
+    assert.equal((await admin({ ...verification, ...invalid }, cookie)).status, 400);
+  }
+  for (const [action, fields] of [
+    ['START_REVIEW', {}], ['REQUEST_VERIFICATION', {}],
+    ['RECORD_VERIFICATION', { latitude:17.2, longitude:78.9, checks, evidence:reason }],
+    ['REQUEST_INFORMATION', { message:reason }],
+    ['REJECT', { reasonCode:'INCORRECT_DETAILS', remedy:'CORRECT', message:reason, evidence:reason }],
+    ['RESOLVE_APPEAL', { decision:'REOPEN', message:reason, evidence:reason }],
+    ['APPROVE', {}],
+  ]) {
+    const body = { action, version:3, ...fields };
+    const result = await admin({ ...body, type:'applications', id:applicationId, actorId:'fake', phone:'private' }, cookie);
+    assert.deepEqual(await result.json(), { saved:true });
+    assert.deepEqual(requests.at(-1), { path:'/admin/applications/' + applicationId, auth:'Bearer ' + staffToken, body });
+  }
+  const controls = await fetch(origin + '/admin/api?view=controls', {headers:{Cookie:cookie}});
+  assert.equal(controls.status, 200);
+  assert.equal(requests.at(-1).path, '/admin/kitchen-controls');
+  for (const action of ['VERIFY_PAYOUT','REJECT_PAYOUT','HOLD','RELEASE','BAN','UNBAN','APPROVE_PHOTO','REJECT_PHOTO']) {
+    const body = { version:1, kitchenId:'demo', action, reason, ...(action.endsWith('_PHOTO') && { photoId:'photo-1' }) };
+    const input = { ...body, type:'controls', actorId:'fake', canVerify:true };
+    assert.equal((await admin(input)).status, 401);
+    assert.equal((await admin({ ...input, reason:'x' }, cookie)).status, 400);
+    assert.equal((await admin(input, cookie)).status, 200);
+    assert.deepEqual(requests.at(-1), { path:'/admin/kitchen-controls', auth:'Bearer ' + staffToken, body });
+  }
+  for (const [type,body] of [
+    ['customers',{ action:'SEARCH', phone:'+919876543210' }],
+    ['customers',{ action:'ISSUE', version:0, customerId:'user:test', kind:'BAN', reason, message:reason, evidence:reason }],
+    ['customers',{ action:'REVIEW_CLOSURE', version:1, id:'closure', reason }],
+    ['support',{ action:'ASSIGN', version:1, id:'case', ownerId:null }],
+    ['support',{ action:'NOTE', version:1, id:'case', message:reason }],
+    ['support',{ action:'UPDATE', version:2, id:'case', status:'RESOLVED', message:reason }],
+  ]) {
+    const input = { ...body, type, actor:'untrusted', verified:true, refundPaise:100 };
+    assert.equal((await admin(input)).status,401);
+    assert.equal((await admin(input,cookie,'https://other.invalid')).status,403);
+    assert.equal((await admin(input,cookie)).status,200);
+    assert.deepEqual(requests.at(-1), { path:'/admin/' + type, auth:'Bearer ' + staffToken, body });
+  }
+  for (const type of ['customers','support']) {
+    assert.equal((await admin({type,action:'REFUND',id:'case',version:1},cookie)).status,400);
   }
   apiError = 'PARTNER_OPEN_PICKUPS';
   const blocked = await admin({ ...approval, type: 'location-requests' }, cookie);
@@ -473,4 +561,81 @@ test('protects review records and verifies decisions before proxying to the part
   assert.deepEqual(requests.at(-1), { path: '/admin/auth/activate/start', auth: undefined, body: {inviteToken:'invite', password} });
   assert.equal((await fetch(origin + '/admin/api?view=bootstrap', {headers:{Cookie:cookie}})).status, 400);
   assert.equal(requests.some(entry => entry.auth === 'Bearer ' + token), false);
+});
+
+test('private tracking requires a case-specific grant and keeps evidence, identity and contact fields private', async () => {
+  const page = await fetch(origin + '/partner/track');
+  assert.match(await page.text(), /Track your application/);
+  const post = (body, cookie = '', source = origin) => fetch(origin + '/partner/track/api', {
+    headers: { Origin: source, Cookie: cookie, 'Content-Type': 'application/json' },
+    method:'POST', body:JSON.stringify(body),
+  });
+  const challenge = { action:'SEND_CODE', id:applicationId, phone:'+919876543210' };
+  const view = { action:'VIEW', id:applicationId };
+  assert.equal((await post(view, 'qavoo_admin=' + staffToken)).status, 401);
+  assert.equal((await post(challenge, '', 'https://other.invalid')).status, 403);
+  const code = await post(challenge);
+  assert.deepEqual(await code.json(), { challengeToken:'challenge' });
+  assert.equal(requests.at(-1).auth, undefined);
+  const verify = { action:'VERIFY_CODE', challengeToken:'challenge', code:'123456' };
+  assert.equal((await post({ ...verify, code:'999999' })).status, 401);
+  const verified = await post(verify);
+  assert.equal(verified.status, 200);
+  assert.match(verified.headers.get('cache-control'), /no-store/);
+  const setCookie = verified.headers.get('set-cookie');
+  assert.match(setCookie, /HttpOnly/i);
+  assert.match(setCookie, /SameSite=Strict/i);
+  assert.match(setCookie, /Path=\/partner\/track\/api/i);
+  const cookie = setCookie.split(';')[0];
+  const result = await verified.text();
+  assert.ok(!result.includes(caseToken));
+  assert.doesNotMatch(result, /secret|internal only|private|reviewerId/);
+  assert.match(result, /INFORMATION_REQUIRED/);
+  assert.equal((await post({ ...view, id:randomUUID() }, cookie)).status, 401);
+  assert.equal((await post(view, cookie)).status, 200);
+  assert.equal(requests.at(-1).auth, 'Bearer ' + caseToken);
+  assert.equal((await admin(null, cookie)).status, 401);
+  for (const action of ['CORRECT','REAPPLY','APPEAL']) {
+    const body = { action, version:1, ...(action === 'APPEAL' ? { reason:'Please review the new location.' } : { fields:{ address:'New Street 123' } }) };
+    const input = { ...body, id:applicationId, reviewerId:'fake' };
+    if (body.fields) input.fields = { ...body.fields, status:'APPROVED', phone:'+919876543210' };
+    assert.equal((await post(input, cookie)).status, 200);
+    assert.deepEqual(requests.at(-1), { path:'/partner/applicant', auth:'Bearer ' + caseToken, body });
+  }
+  assert.equal((await post({ ...view, action:'APPROVE' }, cookie)).status, 400);
+  const logout = await post({ ...view, action:'LOGOUT' }, cookie);
+  assert.match(logout.headers.get('set-cookie'), /Max-Age=0/);
+});
+
+test('keeps unsynced contacts private and retries only the original request with global access',async () => {
+  const path = '/contact';
+  const fields = { name:'Local test', email:'test@example.invalid', app:'Qavoo', phone:'9876543210', topic:'Delayed refund', message:'Please check my refund.', consent:'yes' };
+  const form = await nativeForm(path, fields);
+  form.set('customerId','forged');
+  apiError = 'SUPPORT_CONFLICT';
+  const queued = await submit(path,form);
+  apiError = null;
+  assert.equal(queued.status,303);
+  const receipt = new URL(queued.headers.get('location'),origin);
+  const html = await (await fetch(receipt)).text();
+  assert.match(html,/saved locally/);
+  assert.doesNotMatch(html,/Sensitive backend detail|9876543210|test@example/);
+  const challenge = await (await admin({action:'LOGIN',email:'operator@example.test',password})).json();
+  const logged = await admin({...challenge,action:'MFA',code:'123456'});
+  const cookie = logged.headers.get('set-cookie').split(';')[0];
+  const queue = async () => (await fetch(origin + '/admin/api?view=support',{ headers:{ Cookie:cookie } })).json();
+  const sync = { type:'support',action:'SYNC_CONTACTS' };
+  staffScope = 'KITCHEN';
+  assert.equal((await queue()).queuedContacts,undefined);
+  assert.equal((await admin(sync,cookie)).status,403);
+  staffScope = 'GLOBAL';
+  assert.equal((await queue()).queuedContacts,1);
+  assert.deepEqual(await (await admin(sync,cookie)).json(),{remaining:0});
+  assert.deepEqual(requests.at(-1),{ path:'/support/contact',auth:undefined,body:{
+    requestId:form.get('submissionId'), name:fields.name,email:fields.email,phone:'+919876543210',
+    app:'customer', topic:'DELAYED_REFUND',message:fields.message,
+  }});
+  assert.ok((await (await fetch(receipt)).text()).includes(contactId));
+  assert.equal((await queue()).queuedContacts,0);
+  await admin({action:'LOGOUT'},cookie);
 });

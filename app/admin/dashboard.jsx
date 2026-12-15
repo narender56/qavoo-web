@@ -1,10 +1,22 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { Customers, Closures } from './customers';
+import { Support } from './support';
+import { Operations } from './operations';
+import { Controls } from './controls';
 import { Queue } from './reviews';
 import { Staff } from './staff';
 
+const operationPages = ['overview', 'tasks', 'search'];
 const pages = {
+  overview: { title: 'Overview', path: 'M3 3h7v10H3zM14 3h7v6h-7zM3 17h7v4H3zM14 13h7v8h-7z' },
+  tasks: { title: 'My tasks', path: 'M9 5H5v16h14V5h-4M9 3h6v4H9zM8 13l3 3 5-6' },
+  search: { title: 'Search', path: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6' },
+  customers: { title: 'Customers', path: 'M12 12a5 5 0 1 1 0-10 5 5 0 0 1 0 10M3 22v-2a7 6 0 0 1 7-6h4a7 6 0 0 1 7 6v2' },
+  closures: { title: 'Account requests', path: 'M4 3h16v18H4zM8 8h8M8 12h8M8 16h4' },
+  support: { title: 'Support desk', path: 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4zM7 8h10M7 12h7' },
+  controls: { title: 'Kitchen setup', path: 'M3 4h18v16H3zM7 9h10M7 14l3 3 6-6' },
   reviews: { title: 'Kitchen reviews', path: 'M3 9l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0M5 12v9h14v-9M10 21v-6h4v6' },
   staff: { title: 'Employees', path: 'M15 20v-2a6 5 0 0 0-12 0v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4a3 3 0 0 1 0 6M18 14q4 1 3 6' },
   roles: { title: 'Roles & permissions', path: 'M12 2l9 4v5c0 6-5 9-9 11-4-2-9-5-9-11V6zM8 11l3 3 5-5' },
@@ -138,14 +150,19 @@ function visiblePermissions(session) {
     grant.permissions.includes(permission) && (grant.scope.type === 'GLOBAL' ||
     permission === 'audit.read' ||
     (grant.scope.type === 'DEPARTMENT' && permission === 'staff.read') ||
-    (grant.scope.type === 'KITCHEN' && /^(kitchens|locations)\./.test(permission)))));
+    (grant.scope.type === 'KITCHEN' && /^(kitchens|locations|operations|orders|payments|disputes|payouts|support)\./.test(permission)))));
 }
 
 function accessible(session) {
   const permissions = visiblePermissions(session);
   const has = key => permissions.includes(key);
   return [
+    ...(has('operations.read') ? operationPages : []),
     ...(['applications.read','kitchens.read','locations.read'].some(has) ? ['reviews'] : []),
+    ...(has('kitchens.read') ? ['controls'] : []),
+    ...(has('customers.read') ? ['customers'] : []),
+    ...(has('customers.closure') ? ['closures'] : []),
+    ...(has('support.read') || has('support.assigned') || has('support.sla') ? ['support'] : []),
     ...(has('staff.read') ? ['staff', 'roles'] : []),
     ...(has('audit.read') ? ['audit'] : []),
   ];
@@ -160,6 +177,25 @@ export function Dashboard() {
   const [error, setError] = useState('');
   const [compact, collapse] = useState(false);
   const sequence = useRef(0);
+  const [review, setReview] = useState(null);
+
+  function openReview(kind, id) {
+    if (kind === 'support') return openSupport(id);
+    const section = {application:'applications',location:'requests',kitchen:'kitchens'}[kind];
+    if (section) load('reviews', false, { section, id });
+  }
+
+  function openSupport(id) {
+    load('support', false, { section: 'support', id });
+  }
+
+  async function searchPhone(phone, type) {
+    const id = sequence.current;
+    const result = await request(null, type === 'customers' ? {type, action:'SEARCH', phone} : {action:'PHONE_SEARCH', phone});
+    if (id !== sequence.current) return { error:'The workspace changed. Search again.' };
+    if (result.status === 401) clear(result.error);
+    return result;
+  }
 
   function clear(message = '') {
     sequence.current++;
@@ -171,11 +207,12 @@ export function Dashboard() {
     setBusy(false);
   }
 
-  async function load(next, initial = false) {
+  async function load(next, initial = false, target = null) {
     const id = ++sequence.current;
     setBusy(true);
     setError('');
     if (next !== page) {
+      setReview(target);
       setNotice('');
       setData(null);
     }
@@ -191,7 +228,7 @@ export function Dashboard() {
       setBusy(false);
       return;
     }
-    const result = await request(active === 'roles' ? 'staff' : active);
+    const result = await request(operationPages.includes(active) ? 'operations' : active === 'roles' ? 'staff' : active);
     if (sequence.current !== id) return;
     if (result.status === 401) return clear(result.error);
     setData(result.data);
@@ -210,8 +247,11 @@ export function Dashboard() {
       setBusy(false);
       return null;
     }
-    setNotice(body.action === 'APPROVE' && body.type === 'applications'
-      ? 'Kitchen approved. Orders stay paused until the partner opens the kitchen.' : 'Changes saved.');
+    setNotice(body.action === 'SYNC_CONTACTS'
+      ? result.data.remaining ? 'Website requests still waiting · ' + result.data.remaining : 'All queued requests synced.'
+      : body.action === 'REVIEW_CLOSURE' ? 'Review recorded. No data erased.'
+      : body.action === 'APPROVE' && body.type === 'applications'
+      ? 'Kitchen approved. Orders stay paused until setup, activation and opening.' : 'Changes saved.');
     await load(page);
     return result.data;
   }
@@ -260,7 +300,7 @@ export function Dashboard() {
       <div className="admin-bar">
         <span className="env">Local workspace</span>
         <span className="session-id">{employee.email}
-          {session.session && <small>{session.session.activeCount} active {session.session.activeCount === 1 ? 'session' : 'sessions'} · This session ends at {new Date(session.session.expiresAt).toLocaleTimeString('en-IN', {hour:'numeric',minute:'2-digit'})}</small>}
+          {session.session && <small>{session.session.activeCount} active {session.session.activeCount === 1 ? 'session' : 'sessions'} · This session ends at {new Date(session.session.expiresAt).toLocaleTimeString('en-IN', {timeZone:'Asia/Kolkata',hour:'numeric',minute:'2-digit'})} IST</small>}
         </span>
         <button disabled={busy} onClick={async () => {
           setBusy(true);
@@ -277,7 +317,13 @@ export function Dashboard() {
         {notice && <p className="review-success" role="status">{notice}</p>}
         {error && <p role="alert">{error}</p>}
         {!page && <p>No sections are assigned. Ask your administrator to check your access.</p>}
-        {data && (page === 'reviews' ? <Queue key={permissions.join()} data={data} busy={busy} save={save} permissions={permissions}/>
+        {data && (operationPages.includes(page) ? <Operations key={employee.id + page} data={data} page={page}
+          busy={busy} save={save} employee={employee} permissions={permissions} searchPhone={searchPhone} openReview={openReview}/>
+          : page === 'customers' ? <Customers {...{ data, busy, save, searchPhone, openSupport, permissions }}/>
+          : page === 'closures' ? <Closures {...{ data, busy, save }}/>
+          : page === 'support' ? <Support {...{ data, busy, save, employee, target:review }}/>
+          : page === 'controls' ? <Controls data={data} busy={busy} save={save}/>
+          : page === 'reviews' ? <Queue target={review} key={permissions.join()} data={data} busy={busy} save={save} permissions={permissions}/>
           : page === 'audit' ? <Audit events={data.events}/>
           : <Staff key={page} page={page} session={session} data={data} busy={busy} save={save}/>)}
       </div>

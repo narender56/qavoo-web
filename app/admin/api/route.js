@@ -1,3 +1,6 @@
+import { customerBody, supportBody } from '../../../lib/service-desk.mjs';
+import { openSubmissions } from '../../../lib/submissions.mjs';
+import { forwardContacts } from '../../../lib/support-outbox.mjs';
 import { NextResponse } from 'next/server';
 import { localOrigin, partnerApi } from '../../../lib/partner-api.mjs';
 
@@ -36,7 +39,8 @@ function unauthorized() {
 }
 
 const reads = new Map([
-  ['session', 'session'], ['reviews', 'partners'], ['staff', 'staff'], ['audit', 'audit'],
+  ['customers', 'customers'], ['closures', 'customers'], ['support', 'support'],
+  ['controls', 'kitchen-controls'], ['operations', 'operations'], ['session', 'session'], ['reviews', 'partners'], ['staff', 'staff'], ['audit', 'audit'],
 ]);
 
 export async function GET(request) {
@@ -48,7 +52,39 @@ export async function GET(request) {
   const { data, error, status } = await partnerApi('/admin/' + path, undefined, token);
   if (status === 401) return unauthorized();
   if (error) return fail(error, status || 502);
+  if (path === 'support' && data.permissions?.canManage) {
+    // Limit local outbox access to global staff. Kitchen-scoped reviewers
+    // must not see the number of unverified web contacts.
+    if (await canSync(token)) {
+      let store;
+      try {
+        store = openSubmissions();
+        data.queuedContacts = store.pendingCount();
+      } catch {
+        data.outboxUnavailable = true;
+      } finally { store?.close(); }
+    }
+  }
   return reply(data);
+}
+
+async function canSync(token) {
+  const { data } = await partnerApi('/admin/session', undefined, token);
+  const global = permission => data?.grants?.some(grant =>
+    grant.scope.type === 'GLOBAL' && grant.permissions.includes(permission));
+  return global('support.manage') && global('support.read');
+}
+
+async function syncContacts(token) {
+  if (!await canSync(token)) return fail('Global support access required.', 403);
+  let store;
+  try {
+    store = openSubmissions();
+    const remaining = await forwardContacts(store);
+    return reply({ remaining });
+  } catch {
+    return fail('Could not access the local contact inbox.', 503);
+  } finally { store?.close(); }
 }
 
 // Keep the one-time owner bootstrap and provider credentials outside Next.
@@ -84,10 +120,40 @@ async function change(path, body, token, review = false) {
 }
 
 const endpoints = new Map([
-  ['applications', ['APPROVE', 'REJECT']],
   ['location-requests', ['APPROVE', 'REJECT']],
   ['kitchens', ['SUSPEND', 'REINSTATE']],
 ]);
+
+const applicationActions = new Map([
+  ['START_REVIEW', []], ['REQUEST_VERIFICATION', []], ['APPROVE', []],
+  ['RECORD_VERIFICATION', ['latitude','longitude','checks','evidence']],
+  ['REQUEST_INFORMATION', ['message','evidence']],
+  ['REJECT', ['reasonCode','message','evidence','remedy']],
+  ['RESOLVE_APPEAL', ['decision','message','evidence']],
+]);
+const controlActions = new Set(['VERIFY_PAYOUT','REJECT_PAYOUT','BAN','UNBAN','HOLD','RELEASE','APPROVE_PHOTO','REJECT_PHOTO']);
+const validVersion = version => Number.isSafeInteger(version) && version >= 0;
+const validText = text => typeof text === 'string' && text.trim().length >= 10 && text.length <= 300;
+
+function applicationReview(input, token) {
+  const { action, version, id, latitude, longitude } = input;
+  if (!validVersion(version) || !validId(id) || !applicationActions.has(action)) return fail('Invalid review action.', 400);
+  const names = applicationActions.get(action);
+  const body = fields(input, ['version','action', ...names]);
+  if (action === 'RECORD_VERIFICATION') {
+    const required = ['phone', 'location', 'licensing', 'tax'];
+    if (!required.every(key => body.checks?.[key] === true) ||
+        !Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+      return fail('Confirm all checks and enter a valid map pin.', 400);
+    }
+    body.checks = fields(body.checks, required);
+  }
+  if (names.includes('message') && !validText(body.message)) return fail('Provide a message in 10–300 characters.', 400);
+  if (names.includes('evidence') && !(action === 'REQUEST_INFORMATION' && !body.evidence) && !validText(body.evidence)) {
+    return fail('Provide evidence in 10–300 characters.', 400);
+  }
+  return change('applications/' + id, body, token, true);
+}
 
 export async function POST(request) {
   if (!allowed(request)) return fail('Local access only.', 403);
@@ -98,7 +164,7 @@ export async function POST(request) {
   if (!length || length > 8192) return fail('Invalid request size.', 413);
   const input = await request.json().catch(() => null);
   if (!input || typeof input !== 'object') return fail('Invalid request.', 400);
-  const { type, id, action, latitude, longitude } = input;
+  const { type, id, action } = input;
   if (publicActions.has(action)) return authenticate(request, input, publicActions.get(action));
   const token = session(request);
   if (action === 'LOGOUT') {
@@ -106,6 +172,14 @@ export async function POST(request) {
     return setSession(reply({ signedIn: false }));
   }
   if (!token) return unauthorized();
+  if (type === 'support' && action === 'SYNC_CONTACTS') return syncContacts(token);
+  if (type === 'support' || type === 'customers') {
+    const body = type === 'support' ? supportBody(input) : customerBody(input);
+    if (!body) return fail('Check the request details before continuing.', 400);
+    return change(type, body, token);
+  }
+  if (action === 'PHONE_SEARCH') return change('operations/search', fields(input, ['phone']), token);
+  if (action === 'TASK') return change('operations/task', fields(input, ['id','ownerId','stage','version']), token);
   if (action === 'DEPARTMENT') return change('departments', { name: input.name }, token);
   if (action === 'INVITE') return change('staff/invite', fields(input, ['name','email','departmentId','grants']), token);
   if (action === 'ROLE' && (id === undefined || validId(id))) {
@@ -114,17 +188,19 @@ export async function POST(request) {
   if (staffActions.has(action) && validId(id)) {
     return change('staff/' + id, fields(input, ['action','departmentId','grants']), token);
   }
+  if (type === 'applications') return applicationReview(input, token);
+  if (type === 'controls' && controlActions.has(action)) {
+    const photo = action.endsWith('_PHOTO');
+    if (!validId(input.kitchenId) || !validVersion(input.version) || !validText(input.reason)
+      || (photo && !validId(input.photoId))) return fail('Check the kitchen, decision and review reason.', 400);
+    return change('kitchen-controls', fields(input, ['action','kitchenId','version','reason', ...(photo ? ['photoId'] : [])]), token, true);
+  }
   if (!endpoints.get(type)?.includes(action) || !validId(id)) return fail('Invalid review action.', 400);
   const body = { action };
   if (action === 'APPROVE') {
     if (input.verified !== true) return fail('Verify the details first.', 400);
     body.verified = true;
-    if (type === 'applications') {
-      if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
-        return fail('Check the latitude and longitude.', 400);
-      }
-      Object.assign(body, { latitude, longitude });
-    }
+
   }
   if (action === 'REJECT' || action === 'SUSPEND') {
     body.reason = typeof input.reason === 'string' ? input.reason.trim() : '';

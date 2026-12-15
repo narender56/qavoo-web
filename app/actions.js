@@ -2,6 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
+import { forwardContacts } from '../lib/support-outbox.mjs';
 import { partnerApi } from '../lib/partner-api.mjs';
 import { formPath, openSubmissions, submissionIdPattern, validateSubmission } from '../lib/submissions.mjs';
 
@@ -18,6 +19,8 @@ export async function submitEnquiry(path, deleteAccount, _previous, fields) {
     const { data, error } = await partnerApi('/partner/applications', {
       requestId: submissionId, source: 'web', consent: true,
       name, email, phone: '+91' + phone, kitchen, cuisine, locality, address,
+      ...(values.businessType && { businessType: values.businessType }),
+      ...(values.taxStatus && { taxStatus: values.taxStatus }),
       ...(mapLink && { mapLink }), ...(fssai && { fssai }),
     });
     if (data?.status !== 'PENDING' || typeof data.id !== 'string' || !data.id) {
@@ -36,6 +39,7 @@ export async function submitEnquiry(path, deleteAccount, _previous, fields) {
         submissionId: randomUUID(),
       };
     }
+    await forwardContacts(store, submissionId);
   } catch (error) {
     console.error('Unable to save Qavoo enquiry:', error.code ?? error.name);
     return { ...nextState, errors: ['We couldn’t save your submission. Please try again.'] };

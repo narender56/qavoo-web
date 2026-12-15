@@ -26,10 +26,13 @@ export function EnquiryPage({ path, reference, deleteAccount = false, initialTop
         <h1>{receipt.deleteAccount ? 'Account deletion request received' : 'Message received'}</h1>
         <p className="lead">
           {receipt.deleteAccount
-            ? 'Your account remains active while we verify the request. Keep this reference for follow-up.'
+            ? 'This request starts an identity check. It won’t change or delete an account automatically.'
             : 'Thanks for getting in touch. Keep this reference for any follow-up.'}
         </p>
-        <p className="reference">{reference}</p>
+        {receipt.pending && <p>Your request is saved locally. Reopen this receipt after support reconnects to check for a case reference.</p>}
+        <p>{receipt.caseId ? 'Support case reference' : 'Website reference'}</p>
+        <p className="reference">{receipt.caseId || reference}</p>
+        {receipt.caseId && <p>If you provided your registered number, use this reference in the same app to verify ownership and follow the case.</p>}
         <Link className="button" href="/">Back to Qavoo</Link>
       </div>
     );
@@ -56,7 +59,7 @@ export function EnquiryPage({ path, reference, deleteAccount = false, initialTop
             />
             <section className="office">
               <h2>What happens next</h2>
-              <p>We’ll follow up to verify ownership before processing your request. Some information may be retained when required by law.</p>
+              <p>Save your receipt and verify the request in the matching app. Support must confirm ownership before any account changes. Order, payment and dispute records may need to be retained.</p>
               <p>Never include a password, UPI PIN or one-time code.</p>
               <Link href="/contact">Back to Contact Us</Link>
             </section>

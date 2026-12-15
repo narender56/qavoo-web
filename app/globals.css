@@ -191,3 +191,21 @@ details p { margin-top: .55rem; color: var(--muted); }
   .home-hero .button { padding-inline: .8rem; min-height: 2.9rem; }
   .partner-callout { align-items: flex-start; flex-direction: column; }
 }
+
+.application-draft, .application-note { padding:1rem; border-radius:.85rem; background:#fff6f3; font-size:.88rem; }
+.application-draft > div, .tracking-actions { display:flex; flex-wrap:wrap; gap:.75rem; }
+.application-draft button { padding:.6rem 0; border:0; color:var(--red); font:inherit; font-weight:800; cursor:pointer; background:none; }
+.application-draft span { color:var(--muted); }
+.tracking { max-width:42rem; padding-block:clamp(1.5rem,5vw,4rem); }
+.tracking h1 { font-size:clamp(2rem,4vw,3rem); margin-block:1.4rem; }
+.tracking h2 { font-size:1.5rem; letter-spacing:-.03em; overflow-wrap:anywhere; }
+.tracking .form-card { margin-bottom:1.3rem; padding:clamp(1rem,3vw,2rem); }
+.tracking .eyebrow { margin-bottom:.45rem; }
+.tracking ol { margin:0; padding-left:1rem; border-left:2px solid #ffcece; list-style:none; }
+.tracking li { position:relative; margin-bottom:.8rem; }
+.tracking li::before { content:""; position:absolute; left:-1.38rem; top:.5rem; width:.65rem; height:.65rem; background:var(--red); border-radius:50%; }
+.tracking time { display:block; font-size:.8rem; color:var(--muted); }
+.tracking p { overflow-wrap:anywhere; }
+.application-fields { display:grid; gap:1rem; border-block:1px solid var(--line); padding-block:1rem; }
+
+.draft-fields { display:grid; min-width:0; border:0; margin:0; padding:0; gap:1rem; }

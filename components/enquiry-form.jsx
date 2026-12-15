@@ -1,19 +1,60 @@
 'use client';
 
 import Link from 'next/link';
-import { Fragment, useActionState } from 'react';
+import { Fragment, useActionState, useEffect, useRef, useState } from 'react';
 import { accountApps, accountDeletionUrl, contactTopics } from '../lib/contact-topics.mjs';
 
-function Field({ label, name, values, ...inputProps }) {
-  return (
-    <label className="field">
-      {label}
-      <input name={name} defaultValue={values[name] ?? ''} {...inputProps} />
-    </label>
-  );
+import { Field, KitchenFields } from './kitchen-fields';
+import { draftKey, draftValues } from '../lib/kitchen-application.mjs';
+
+function Draft({ form, pending }) {
+  const [available, setAvailable] = useState(false);
+  const [message, setMessage] = useState('');
+  function read() {
+    try {
+      const draft = JSON.parse(sessionStorage.getItem(draftKey));
+      if (draft?.until > Date.now()) return draftValues(draft.values);
+      sessionStorage.removeItem(draftKey);
+    } catch { setMessage('Drafts unavailable in this browser.'); }
+  }
+  useEffect(() => { setAvailable(!!read()); }, []);
+  function save() {
+    const values = draftValues(Object.fromEntries(new FormData(form.current)));
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify({ until: Date.now() + 1800000, values }));
+      setAvailable(true);
+      setMessage('Draft saved in this tab for 30 minutes.');
+    } catch { setMessage('Could not save your draft.'); }
+  }
+  function restore() {
+    const values = read();
+    if (!values) {
+      setAvailable(false);
+      return setMessage('This draft expired.');
+    }
+    for (const [key, value] of Object.entries(values)) form.current.elements.namedItem(key).value = value;
+    form.current.elements.namedItem('consent').checked = false;
+    form.current.elements.namedItem('fssai').value = '';
+    setMessage('Draft restored. Check the details and add your FSSAI number if applicable.');
+  }
+  function discard() {
+    try {
+      sessionStorage.removeItem(draftKey);
+      setAvailable(false);
+      setMessage('Saved draft removed. Your form is unchanged.');
+    } catch { setMessage('Could not remove the draft.'); }
+  }
+  return <div className="application-draft">
+    <p>Save contact and kitchen details in this tab for 30 minutes on a private device. Your licence number and consent stay out of the draft.</p>
+    <div><button type="button" disabled={pending} onClick={save}>{available ? 'Update draft' : 'Save draft'}</button>
+      {available && <><button type="button" disabled={pending} onClick={restore}>Restore draft</button>
+        <button type="button" disabled={pending} onClick={discard}>Discard draft</button></>}
+    </div>
+    <span role="status">{message}</span>
+  </div>;
 }
 
-function MobileNumber({ label, value }) {
+function MobileNumber({ label, value, required = true }) {
   return (
     <label className="field">
       {label}
@@ -28,7 +69,7 @@ function MobileNumber({ label, value }) {
           maxLength={10}
           autoComplete="tel-national"
           defaultValue={value ?? ''}
-          required
+          required={required}
         />
       </span>
     </label>
@@ -45,22 +86,29 @@ export function EnquiryForm({ path, action, submissionId, deleteAccount, initial
     submissionId,
     revision: submissionId,
   }, deleteAccount ? accountDeletionUrl : path);
+  const form = useRef(null);
+  useEffect(() => {
+    if (partner && state.reference) {
+      try { sessionStorage.removeItem(draftKey); } catch { /* Storage is disabled. */ }
+    }
+  }, [partner, state.reference]);
   if (partner && state.reference) {
     return (
       <section className="form-card" role="status">
         <h2>Application received</h2>
-        <p>Pending review. We’ll check your details and confirm your kitchen location. You can sign in to Qavoo Partner with this mobile number after approval.</p>
+        <p>Verify your number to see the current status. You can sign in to Qavoo Partner with this mobile number after approval.</p>
         <p>Keep this reference for follow-up.</p>
         <p className="reference">{state.reference}</p>
-        <Link className="button" href="/">Back to Qavoo</Link>
+        <Link className="button" href="/partner/track">Track application</Link>
       </section>
     );
   }
   const { errors, values } = state;
 
   return (
-    <form className="form-card" action={formAction}>
+    <form ref={form} className="form-card" action={formAction}>
       <h2>{title}</h2>
+      {partner && <Link href="/partner/track">Already applied? Track your application →</Link>}
       <p className="form-note">All fields are required unless marked optional.</p>
       {errors.length > 0 && (
         <div className="form-errors" role="alert">
@@ -87,17 +135,7 @@ export function EnquiryForm({ path, action, submissionId, deleteAccount, initial
             </select>
           </label>
         ) : partner ? (
-          <>
-            <Field values={values} name="kitchen" label="Kitchen name" maxLength={100} required />
-            <Field values={values} name="locality" label="Locality and city" placeholder="Jubilee Hills, Hyderabad" maxLength={120} required />
-            <Field values={values} name="cuisine" label="What do you cook?" maxLength={120} required />
-            <label className="field">
-              Full kitchen address
-              <textarea name="address" rows={3} required maxLength={500} defaultValue={values.address ?? ''} placeholder="Building, street, city and PIN code" />
-            </label>
-            <Field values={values} name="mapLink" label="Google Maps link (optional)" type="url" maxLength={500} placeholder="https://maps.app.goo.gl/…" />
-            <Field values={values} name="fssai" label="FSSAI number (optional)" inputMode="numeric" pattern="[0-9]{14}" maxLength={14} placeholder="14 digits" />
-          </>
+          <KitchenFields values={values} />
         ) : (
           <>
             <label className="field">
@@ -107,9 +145,17 @@ export function EnquiryForm({ path, action, submissionId, deleteAccount, initial
                 {contactTopics.map((topic) => <option key={topic}>{topic}</option>)}
               </select>
             </label>
+            <label className="field">Which app? (optional)
+              <select name="app" defaultValue={values.app ?? ''}>
+                <option value="">Choose an app</option>
+                {accountApps.map(app => <option key={app}>{app}</option>)}
+              </select>
+            </label>
+            <MobileNumber label="Registered mobile number (optional)" value={values.phone} required={false}/>
+            <p className="form-note">To claim this case later, choose your app and enter the number you use to sign in. We verify ownership in the app.</p>
             <label className="field">
               Message
-              <textarea name="message" rows={5} maxLength={1600} defaultValue={values.message ?? ''} required />
+              <textarea name="message" rows={5} minLength={10} maxLength={1600} defaultValue={values.message ?? ''} required />
             </label>
           </>
         )}
@@ -123,6 +169,7 @@ export function EnquiryForm({ path, action, submissionId, deleteAccount, initial
           </span>
         </label>
       </Fragment>
+      {partner && <Draft form={form} pending={pending}/>}
       <button className="button" type="submit" disabled={pending}>
         {pending ? 'Sending…' : submitLabel}
       </button>

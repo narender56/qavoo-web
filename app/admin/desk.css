@@ -1,0 +1,66 @@
+.admin .desk {
+  display:grid;
+  min-width:0;
+  gap:16px;
+  grid-template-columns:minmax(0,1fr);
+  font-size:.875rem;
+  overflow-wrap:anywhere;
+  line-height:1.55;
+}
+.admin .desk :is(button,input,textarea,select,label,form) { min-width:0; max-width:100%; }
+.admin .desk small, .admin .desk .desk-id { font-size:.78rem; color:var(--secondary); font-weight:500; }
+.admin .desk h2 { font-size:1.18rem; }
+.admin .desk h3 { font-size:1rem; letter-spacing:-.02em; }
+.admin .desk p { margin:0; white-space:pre-wrap; }
+.admin .desk summary { cursor:pointer; font-weight:750; }
+.admin .desk summary + * { margin-top:10px; }
+.admin .desk :is(button,input,select) { min-height:42px; }
+.admin .desk :is(button[aria-pressed=true], button:hover:not(.primary):not(:disabled)) { background:#f0f7ff; border-color:#abcbe7; color:#194870; }
+.desk-tools, .desk-tabs, .desk-line, .desk-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.desk-line { justify-content:space-between; }
+.desk-actions:empty, .desk-totals:empty, .admin .desk form[hidden] { display:none; }
+.desk-tools input { flex:1 1 270px; }
+.admin .desk-tabs button { font-size:.82rem; padding:6px 12px; border-radius:2rem; }
+.desk-tabs span, .desk-directory h2 span { display:inline-block; padding:1px 7px; color:#36506d; background:#e9f1fb; font-size:.78rem; border-radius:10px; margin-left:3px; }
+.desk-tag { background:#f0f3f6; color:#47566a; font-size:.75rem; font-weight:700; padding:3px 9px; border-radius:10px; }
+.desk-tag[data-tone=green] { background:#e6f8ef; color:#006249; }
+.desk-tag[data-tone=amber] { background:#fff0d6; color:#864811; }
+.desk-tag[data-tone=red] { background:#ffeaef; color:#ac1d34; }
+.desk-tag[data-tone=blue] { background:#eaf3ff; color:#164e80; }
+.desk-columns { display:grid; grid-template-columns:minmax(280px,35%) minmax(0,1fr); align-items:start; gap:20px; }
+.desk-directory { display:grid; gap:8px; min-width:0; }
+.admin .desk-directory h2 { font-size:.875rem; padding:0 0 4px; }
+.admin .desk-directory > button { display:grid; gap:6px; text-align:left; font-size:.855rem; font-weight:500; padding:14px; border-radius:14px; }
+.desk-detail, .desk-editor, .desk-ticket, .desk-confirm, .desk-empty { border:1px solid var(--border); padding:16px; border-radius:16px; }
+.desk-detail { box-shadow:0 4px 18px #364d6410; padding:clamp(16px,2.1vw,28px); }
+.desk-detail > div, .desk-ticket, .desk-editor, .desk-confirm,
+.admin .desk form:not(.desk-tools):not([hidden]) { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }
+.desk-ticket li { margin-left:20px; }
+.desk-editor { background:#f7fbff; }
+.desk-confirm { border-color:#bad5e7; background:#f6fbff; }
+.desk-note { background:#fff8e9; color:#784112; padding:12px; border-radius:12px; }
+.desk-fields, .desk-totals { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:10px; }
+.desk-totals { padding:14px; border-radius:12px; background:#f4f8fc; }
+.desk-totals span { display:grid; font-size:.77rem; color:var(--secondary); gap:3px; }
+.desk-totals strong { font-size:1rem; color:var(--ink); }
+.desk-history, .desk-history > div { border-top:1px solid var(--border); padding-top:12px; }
+.desk-history > div + div { margin-top:12px; }
+.admin .desk-check { display:flex; align-items:center; gap:10px; font-size:.82rem; }
+.admin .desk-check input { flex:0 0 18px; width:18px; height:18px; min-height:18px; }
+.desk-events { list-style:none; display:grid; gap:10px; padding:0; margin:0; }
+.desk-events li { border-left:3px solid #aacbea; background:#f6faff; padding:12px 14px; border-radius:0 12px 12px 0; }
+.desk-events li[data-internal=true] { border-color:#e5b967; background:#fffaf0; }
+.admin .desk-events li p { color:var(--ink); margin-top:6px; }
+@media(min-width:951px) {
+  .admin .side nav { overflow-y:auto; min-height:0; }
+}
+@media(min-width:801px) {
+  .desk-directory { max-height:80svh; overflow:auto; position:sticky; top:12px; padding:4px; }
+}
+@media(max-width:800px) {
+  .desk-columns { display:block; }
+  .desk-columns[data-details=true] .desk-directory, .desk-columns[data-details=false] .desk-detail { display:none; }
+  .admin .desk-detail .back-results { margin-bottom:12px; }
+  .desk-tools select { flex:1 1 140px; width:0; }
+  .admin .desk :is(input,textarea,select) { font-size:1rem; }
+}
