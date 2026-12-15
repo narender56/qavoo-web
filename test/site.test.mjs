@@ -3,6 +3,8 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
+import { createServer as createBackend } from 'node:http';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -14,11 +16,32 @@ let server;
 let origin;
 let testDirectory;
 let databasePath;
+const password = randomBytes(22).toString('hex');
+const token = randomBytes(32).toString('hex');
+const applicationId = randomUUID();
+const requests = [];
+let apiError;
+const api = createBackend(async (req, res) => {
+  let payload = '';
+  for await (const chunk of req) payload += chunk;
+  requests.push({ path: req.url, auth: req.headers.authorization, body: payload && JSON.parse(payload) });
+  res.setHeader('content-type', 'application/json');
+  if (apiError) {
+    res.statusCode = 409;
+    res.end(JSON.stringify({ code: apiError, message: 'Sensitive backend detail' }));
+  } else if (req.url === '/partner/applications') {
+    res.end(JSON.stringify({ id: applicationId, status: 'PENDING' }));
+  } else if (req.url === '/admin/partners') {
+    res.end(JSON.stringify({ applications: [{ id: applicationId }], kitchens: [], requests: [] }));
+  } else res.end(JSON.stringify({ status: 'APPROVED' }));
+});
 
 before(async () => {
   testDirectory = await mkdtemp(join(tmpdir(), 'qavoo-website-'));
   databasePath = join(testDirectory, 'inbox.sqlite');
 
+  api.listen(0, '127.0.0.1');
+  await once(api, 'listening');
   const probe = createServer().listen(0, '127.0.0.1');
   await once(probe, 'listening');
   const { port } = probe.address();
@@ -28,7 +51,10 @@ before(async () => {
   origin = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, [next, 'start', '--hostname', '127.0.0.1', '--port', String(port)], {
     cwd: fileURLToPath(new URL('../', import.meta.url)),
-    env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1', QAVOO_WEBSITE_DB: databasePath },
+    env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1', QAVOO_WEBSITE_DB: databasePath,
+      QAVOO_API_URL: 'http://127.0.0.1:' + api.address().port,
+      QAVOO_ADMIN_TOKEN: token, QAVOO_ADMIN_PASSWORD: password,
+    },
   });
   let diagnostics = '';
   for (const stream of [server.stdout, server.stderr]) {
@@ -47,6 +73,7 @@ after(async () => {
     server.kill();
     await once(server, 'exit');
   }
+  api.close();
   if (testDirectory) await rm(testDirectory, { recursive: true, force: true });
 });
 
@@ -222,6 +249,8 @@ test('accepts account deletion requests through a direct Contact Us link', async
   const [, callout] = contactHtml.match(/<section class="contact-deletion"[^>]*>(.*?)<\/section>/s);
   assert.match(callout, /href="\/contact\?topic=delete-account"[^>]*>Request account deletion/);
   assert.match(callout, /<strong>Settings<\/strong>/);
+  const moveForm = await fetch(origin + '/contact?topic=kitchen-location');
+  assert.match(await moveForm.text(), /<option selected="">Kitchen or partnership<\/option>/);
   const privacyForm = await fetch(origin + '/contact?topic=privacy-request');
   assert.match(await privacyForm.text(), /<option selected="">Privacy request<\/option>/);
 
@@ -280,11 +309,8 @@ test('rejects invalid details and unsafe origins without persisting forms', asyn
   }
 });
 
-test('persists contact and partner requests and keeps retries idempotent', async () => {
+test('persists contact requests and keeps retries idempotent', async () => {
   const forms = [
-    ['/partner', 'Application received', {
-      phone: '9876543210', kitchen: 'Test Kitchen', locality: 'Hyderabad', cuisine: 'Test dishes',
-    }],
     ['/contact', 'Message received', { topic: 'Order or payment', message: 'Synthetic testing message' }],
   ];
   for (const [path, receiptHeading, details] of forms) {
@@ -318,4 +344,103 @@ test('excludes the local enquiry database from production traces', async () => {
     const trace = JSON.parse(await readFile(url, 'utf8'));
     assert.ok(trace.files.every((path) => !path.includes('/.data/')));
   }
+});
+
+test('sends validated applications to the common intake and shows only a pending receipt', async () => {
+  const fields = {
+    name: 'Test chef', email: 'qa@example.invalid', phone: '9876543210', kitchen: 'Test Kitchen',
+    locality: 'Hyderabad', cuisine: 'Test dishes', address: '24 Test Street',
+    consent: 'yes', mapLink: 'https://maps.app.goo.gl/example', fssai: '01234567890123',
+  };
+  const form = await nativeForm('/partner', fields);
+  const count = requests.length;
+  for (const [field, invalid, expected] of [
+    ['kitchen', '', /Kitchen name is required/],
+    ['address', ' ', /Full kitchen address is required/],
+    ['mapLink', 'https://www.google.com.evil.example/maps', /HTTPS Google Maps/],
+    ['fssai', '123', /14-digit FSSAI/],
+  ]) {
+    form.set(field, invalid);
+    assert.match(await (await submit('/partner', form)).text(), expected);
+    form.set(field, fields[field]);
+  }
+  assert.equal(requests.length, count);
+  apiError = 'INTERNAL';
+  const unavailable = await (await submit('/partner', form)).text();
+  apiError = null;
+  assert.match(unavailable, /partner service is unavailable/);
+  assert.doesNotMatch(unavailable, /Application received|Sensitive backend detail/);
+  const html = await (await submit('/partner', form)).text();
+  assert.match(html, /Application received/);
+  assert.match(html, /Pending review/);
+  assert.ok(html.includes(applicationId));
+  assert.doesNotMatch(html, /qa@example.invalid|9876543210/);
+  assert.deepEqual(requests.at(-2), requests.at(-1));
+  assert.deepEqual(requests.at(-1), {
+    path: '/partner/applications', auth: undefined,
+    body: { ...fields, source: 'web', consent: true, phone: '+91' + fields.phone, requestId: form.get('submissionId') },
+  });
+  const store = openSubmissions(databasePath);
+  try {
+    assert.equal(store.has('/partner', form.get('submissionId')), false);
+  } finally { store.close(); }
+});
+
+function admin(body, cookie = '', source = origin) {
+  return fetch(origin + '/admin/api', {
+    headers: { Origin: source, Cookie: cookie, 'Content-Type': 'application/json' },
+    method: body ? 'POST' : 'GET',
+    body: body && JSON.stringify(body),
+  });
+}
+
+test('protects review records and verifies decisions before proxying to the partner service', async () => {
+  const count = requests.length;
+  const login = { action: 'LOGIN', password };
+  const approval = { type: 'applications', id: applicationId, action: 'APPROVE', verified: true, latitude: 17.2, longitude: 78.9 };
+  assert.equal((await admin()).status, 401);
+  assert.equal((await admin(approval, 'qavoo_admin=invalid')).status, 401);
+  assert.equal((await admin(login, '', 'https://unrelated.example')).status, 403);
+  assert.equal((await admin({ ...login, password: 'bad' })).status, 401);
+  const loggedIn = await admin(login);
+  assert.equal(loggedIn.status, 200);
+  const setCookie = loggedIn.headers.get('set-cookie');
+  assert.match(setCookie, /HttpOnly/i);
+  assert.match(setCookie, /SameSite=Strict/i);
+  assert.match(setCookie, /Path=\/admin/i);
+  assert.ok(!setCookie.includes(token) && !setCookie.includes(password));
+  const cookie = setCookie.split(';')[0];
+  assert.equal((await admin(approval, cookie, 'https://other.invalid')).status, 403);
+  for (const invalid of [
+    { verified: false }, { latitude: null }, { latitude: 90.01 }, { longitude: -181 }, { type: 'kitchens' },
+    { id: '../../escape' }, { action: 'REJECT', reason: 'short' }, { type: 'kitchens', action: 'SUSPEND' },
+  ]) assert.equal((await admin({ ...approval, ...invalid }, cookie)).status, 400);
+  assert.equal(requests.length, count);
+  const queue = await admin(null, cookie);
+  assert.equal(queue.status, 200);
+  assert.match(queue.headers.get('cache-control'), /no-store/);
+  assert.deepEqual(await queue.json(), { applications: [{ id: applicationId }], kitchens: [], requests: [] });
+  assert.equal(requests.at(-1).auth, 'Bearer ' + token);
+  const reason = 'Please supply an accurate address.';
+  for (const [type, action] of [
+    ['applications', 'APPROVE'], ['applications', 'REJECT'], ['kitchens', 'SUSPEND'], ['kitchens', 'REINSTATE'],
+    ['location-requests', 'APPROVE'], ['location-requests', 'REJECT'],
+  ]) {
+    const result = await admin({ ...approval, action, type, reason, unexpected: true }, cookie);
+    assert.deepEqual(await result.json(), { saved: true });
+    assert.deepEqual(requests.at(-1), {
+      path: '/admin/' + type + '/' + applicationId, auth: 'Bearer ' + token,
+      body: { action, ...(['REJECT', 'SUSPEND'].includes(action) && { reason }),
+        ...(action === 'APPROVE' && { verified: true }),
+        ...(action === 'APPROVE' && type === 'applications' && { latitude: 17.2, longitude: 78.9 }) },
+    });
+  }
+  apiError = 'PARTNER_OPEN_PICKUPS';
+  const blocked = await admin({ ...approval, type: 'location-requests' }, cookie);
+  apiError = null;
+  assert.match((await blocked.json()).error, /outstanding pickups/);
+  assert.equal((await admin({ action: 'LOGOUT' }, cookie)).status, 200);
+  assert.equal((await admin(null, cookie)).status, 401);
+  for (let i = 0; i < 5; i++) assert.equal((await admin({ ...login, password: 'bad' })).status, 401);
+  assert.equal((await admin(login)).status, 429);
 });

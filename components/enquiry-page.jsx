@@ -19,11 +19,11 @@ function getReceipt(path, reference) {
 
 export function EnquiryPage({ path, reference, deleteAccount = false, initialTopic }) {
   const partner = path === '/partner';
-  const receipt = getReceipt(path, reference);
+  const receipt = !partner && getReceipt(path, reference);
   if (receipt) {
     return (
       <div className="wrap readable content-block">
-        <h1>{receipt.deleteAccount ? 'Account deletion request received' : partner ? 'Application received' : 'Message received'}</h1>
+        <h1>{receipt.deleteAccount ? 'Account deletion request received' : 'Message received'}</h1>
         <p className="lead">
           {receipt.deleteAccount
             ? 'Your account remains active while we verify the request. Keep this reference for follow-up.'
@@ -43,7 +43,7 @@ export function EnquiryPage({ path, reference, deleteAccount = false, initialTop
             <Intro
               kicker="Kitchen partners"
               title={<>Cook for your <em>neighbourhood.</em></>}
-              lead="Tell us about your kitchen and the food you’d like to serve. We’ll use the details to follow up about your application."
+              lead="Tell us about your kitchen and the food you’d like to serve. We’ll verify your phone number and location before you can sign in to Qavoo Partner. After approval, request any address changes through the app."
             />
             <Image className="form-photo" src="/assets/kitchen.jpg" alt="A home-cooked meal being prepared" width={504} height={504} unoptimized />
           </>

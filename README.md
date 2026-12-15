@@ -11,11 +11,25 @@ npm ci
 npm run dev
 ```
 
-Open [the local website](http://127.0.0.1:4177). Run `npm run build && npm test` to check the production build and forms. Use `npm run submissions` from the server workspace to read contact messages and partner applications. The command displays submitted contact details, so run it in a private terminal.
+Open [the local website](http://127.0.0.1:4177). Run `npm run build && npm test` to check the production build and forms. Use `npm run submissions` from the server workspace to read contact messages and historical partner enquiries. The command displays submitted contact details, so run it in a private terminal.
+
+## Local partner onboarding
+
+Run the local Qavoo API and set these server environment variables before starting Next.js. Keep credentials outside version control.
+
+- `QAVOO_API_URL` is the loopback origin of the API, including its port.
+- `QAVOO_ADMIN_TOKEN` must match the backend’s randomly generated admin token of 32–256 URL-safe characters.
+- `QAVOO_ADMIN_PASSWORD` is a separate, random operator password of at least 16 characters.
+
+[Kitchen applications](http://127.0.0.1:4177/partner) go directly from the website server to the same intake as the Partner app. The website displays the reference after the service accepts the application. The local website inbox does not store a second copy.
+
+Open [Kitchen reviews](http://127.0.0.1:4177/admin) and sign in with the operator password. Check the applicant’s phone and address independently, confirm the map pin, then approve or give a rejection reason. Review relocation requests under **Location changes**. Use **Kitchens** to suspend or restore access. Application and location counters show pending reviews. Select **All statuses** to see completed reviews.
+
+This dashboard uses a single loopback-only process. Sign-out, expiry after one hour, and restarting Next.js invalidate sessions. Keep admin credentials off public deployments. Hosted use would require a separate access design with individual operator identities.
 
 ## Hosting notes
 
-Run `npm run build` and `npm start` on a Node.js host with a persistent filesystem. The start script binds to loopback on port 4177. Set `QAVOO_WEBSITE_DB` to a private, persistent filesystem path or use the default `.data/submissions.sqlite`. An HTTPS reverse proxy should preserve the external host so Next.js can validate the origin of form submissions. The contact and partner forms use Server Actions and keep their records in SQLite.
+Run `npm run build` and `npm start` on a Node.js host with a persistent filesystem. The start script binds to loopback on port 4177. Set `QAVOO_WEBSITE_DB` to a private, persistent filesystem path or use the default `.data/submissions.sqlite`. An HTTPS reverse proxy should preserve the external host so Next.js can validate the origin of form submissions. Contact messages and deletion requests use Server Actions and SQLite. Partner applications require the local API described above.
 
 ## Before launch
 

@@ -2,6 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
+import { partnerApi } from '../lib/partner-api.mjs';
 import { formPath, openSubmissions, submissionIdPattern, validateSubmission } from '../lib/submissions.mjs';
 
 export async function submitEnquiry(path, deleteAccount, _previous, fields) {
@@ -11,6 +12,19 @@ export async function submitEnquiry(path, deleteAccount, _previous, fields) {
   const submissionId = submissionIdPattern.test(values.submissionId) ? values.submissionId : randomUUID();
   const nextState = { errors, values, submissionId, revision: randomUUID() };
   if (errors.length) return nextState;
+
+  if (path === '/partner') {
+    const { name, email, phone, kitchen, cuisine, locality, address, mapLink, fssai } = values;
+    const { data, error } = await partnerApi('/partner/applications', {
+      requestId: submissionId, source: 'web', consent: true,
+      name, email, phone: '+91' + phone, kitchen, cuisine, locality, address,
+      ...(mapLink && { mapLink }), ...(fssai && { fssai }),
+    });
+    if (data?.status !== 'PENDING' || typeof data.id !== 'string' || !data.id) {
+      return { ...nextState, errors: [error || 'We could not confirm submission. Please try again.'] };
+    }
+    return { reference: data.id };
+  }
 
   let store;
   try {

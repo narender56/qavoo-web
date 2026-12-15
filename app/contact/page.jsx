@@ -5,5 +5,7 @@ export const metadata = { title: 'Contact us' };
 
 export default async function ContactPage({ searchParams }) {
   const { received, topic } = await searchParams;
-  return <EnquiryPage path="/contact" reference={received} deleteAccount={topic === accountDeletionSlug} initialTopic={topic === 'privacy-request' ? 'Privacy request' : undefined} />;
+  const initialTopic = topic === 'privacy-request' ? 'Privacy request'
+    : topic === 'kitchen-location' ? 'Kitchen or partnership' : undefined;
+  return <EnquiryPage path="/contact" reference={received} deleteAccount={topic === accountDeletionSlug} initialTopic={initialTopic} />;
 }
