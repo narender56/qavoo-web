@@ -27,6 +27,7 @@ const requests = [];
 const contactId = randomUUID();
 let staffScope = 'GLOBAL';
 let apiError;
+let overload;
 let published;
 let verifyApplications = false;
 const api = createBackend(async (req, res) => {
@@ -34,7 +35,12 @@ const api = createBackend(async (req, res) => {
   for await (const chunk of req) payload += chunk;
   requests.push({ path: req.url, auth: req.headers.authorization, body: payload && JSON.parse(payload) });
   res.setHeader('content-type', 'application/json');
-  if (apiError) {
+  if (overload) {
+    res.statusCode = overload.status;
+    res.setHeader('content-type','text/html');
+    res.setHeader('retry-after','17');
+    res.end('<h1>Gateway test response</h1>');
+  } else if (apiError) {
     res.statusCode = 409;
     res.end(JSON.stringify({ code: apiError, message: 'Sensitive backend detail' }));
   } else if (req.url === '/published') {
@@ -51,9 +57,11 @@ const api = createBackend(async (req, res) => {
     res.end(JSON.stringify({ id: applicationId, status: 'PENDING' }));
   } else if (req.url === '/rider/auth') {
     res.end(JSON.stringify({token:riderToken,rider:{id:'rider-test'}}));
-  } else if (req.url === '/rider/jobs') {
+  } else if (req.url.split('?')[0] === '/rider/jobs') {
     if (req.headers.authorization !== 'Bearer ' + riderToken) res.statusCode = 401;
-    res.end(JSON.stringify(req.method === 'GET' ? {rider:{id:'rider-test'},jobs:[],payouts:[],token:riderToken} : {saved:true}));
+    const paged = new URL(req.url,'http://127.0.0.1').searchParams.has('before');
+    res.end(JSON.stringify(req.method === 'GET' ? {rider:{id:'rider-test'},jobs:[],payouts:[],token:riderToken,
+      ...(paged && {activeJob:null,history:[{id:'closed-job',status:'CLOSED'}],nextCursor:null})} : {saved:true}));
   } else if (req.url === '/rider/applications') {
     res.end(JSON.stringify(req.method === 'GET' ? {zones:[{id:'test-hyd',name:'Hyderabad',internalKey:'private'}]} :
       {id:applicationId,status:'PENDING',internalKey:'private'}));
@@ -590,6 +598,10 @@ test('protects review records and verifies decisions before proxying to the part
   const fleet = await fetch(origin + '/admin/api?view=fleet',{headers:{Cookie:cookie}});
   assert.equal(fleet.status,200);
   assert.deepEqual(requests.at(-1),{path:'/admin/fleet',auth:'Bearer ' + staffToken,body:''});
+  const dispatchQueue = await fetch(origin + '/admin/api?view=fleet&zoneId=test-hyd&stage=COMPLETED&before=page&actorId=ignored',
+    {headers:{Cookie:cookie}});
+  assert.equal(dispatchQueue.status,200);
+  assert.deepEqual(requests.at(-1),{path:'/admin/fleet?zoneId=test-hyd&stage=COMPLETED&before=page',auth:'Bearer ' + staffToken,body:''});
   const fleetAction = {action:'ASSIGN',id:'order-01',version:7,requestId:randomUUID(),riderId:'rider-test'};
   assert.equal((await admin({type:'fleet',...fleetAction},cookie,'https://other.invalid')).status,403);
   assert.equal((await admin({type:'fleet',...fleetAction,actorId:'attempted override'},cookie)).status,200);
@@ -777,10 +789,37 @@ test('rider uses a separate HttpOnly session and local scoped requests', async (
   const session = cookie.split(';')[0];
   const desk = await fetch(route,{headers:{Cookie:session}});
   assert.deepEqual(await desk.json(),{rider:{id:'rider-test'},jobs:[],payouts:[]});
+  const history = await fetch(route + '?before=older&limit=2&riderId=ignored',{headers:{Cookie:session}});
+  assert.equal(history.status,200);
+  assert.deepEqual(await history.json(),{rider:{id:'rider-test'},jobs:[],activeJob:null,
+    history:[{id:'closed-job',status:'CLOSED'}],nextCursor:null,payouts:[]});
+  assert.deepEqual(requests.at(-1),{path:'/rider/jobs?before=older&limit=2',auth:'Bearer ' + riderToken,body:''});
   assert.equal(await (await fetch(origin + '/admin/api?view=fleet',{headers:{Cookie:session}})).status,401);
   assert.equal((await post({action:'DELIVER',id:'order-01',version:1,requestId:randomUUID(),code:'1'},session)).status,400);
   assert.equal((await post({action:'LOGOUT'},session)).status,200);
   assert.deepEqual(requests.at(-1),{path:'/rider/jobs',auth:'Bearer ' + riderToken,body:{action:'LOGOUT'}});
+});
+
+test('admin and rider proxies preserve plain overload status and retry headers',async () => {
+  try {
+    for (const status of [429,503]) {
+      overload = {status};
+      const responses = await Promise.all([
+        fetch(origin + '/admin/api?view=monitoring',{headers:{Cookie:'qavoo_admin=' + staffToken}}),
+        fetch(origin + '/rider/api?mode=current',{headers:{Cookie:'qavoo_rider=' + riderToken}}),
+        fetch(origin + '/rider/api',{
+          method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:'qavoo_rider=' + riderToken},
+          body:JSON.stringify({action:'DELIVER',id:'order-01',version:1,requestId:randomUUID(),code:'123456'}),
+        }),
+      ]);
+      for (const response of responses) {
+        assert.equal(response.status,status);
+        assert.equal(response.headers.get('retry-after'),'17');
+        assert.equal(response.headers.get('set-cookie'),null);
+        assert.match((await response.json()).error,/service is busy/i);
+      }
+    }
+  } finally { overload = undefined; }
 });
 
 test('private tracking requires a case-specific grant and keeps evidence, identity and contact fields private', async () => {

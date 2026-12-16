@@ -404,7 +404,6 @@ export function Finance({ target, data, busy, request, clear, openOrder, orderAc
   }
   async function load(next = filters, format = null) {
     if (job.current) return;
-    setFilters(next);
     setTask(format || 'REPORT');
     fail('');
     note('');
@@ -418,6 +417,7 @@ export function Finance({ target, data, busy, request, clear, openOrder, orderAc
     if (result.status === 401) return clear(result.error);
     if (result.status === 403) show(null);
     if (!result.data?.summary) return fail(result.error || 'Could not load this report.');
+    setFilters(next);
     show(result.data);
     if (format) {
       try { await downloadFinance(result.data, format); }
@@ -437,7 +437,9 @@ export function Finance({ target, data, busy, request, clear, openOrder, orderAc
     setTask('');
     if (result.status === 401) { clear(result.error); return {error:result.error}; }
     if (result.status === 403) { show(null); fail(result.error); return {error:result.error}; }
-    if (result.error || !result.data?.id) return { error:result.error || 'The change was not confirmed. Retry to check the same request.' };
+    if (result.error || !result.data?.id) return { error:result.error
+      ? result.error + (result.status == null || result.status >= 500 ? ' Check the expense or bank movement before repeating the action.' : '')
+      : 'The change was not confirmed. Check the current record.' };
     await load(filters);
     note('Recorded.');
     return { id:result.data.id };

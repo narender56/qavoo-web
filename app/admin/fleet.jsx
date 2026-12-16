@@ -2,12 +2,22 @@ import { FinanceMode } from './environment';
 import { useEffect, useRef, useState } from 'react';
 import { adminFleetBody, fleetChecks, fleetLabel, rateFields, riderIssues, vehicles } from '../../lib/fleet.mjs';
 import { financeMoney as money, toPaise } from '../../lib/finance.mjs';
+import { affected, pollWorkspace, retryAfterMs, workspaceMessage } from '../../lib/workspace-status.mjs';
 import { Confirm, date, Split, Tag, usePreviewButton } from './desk';
 import './fleet.css';
 
 const sections = {jobs:'Dispatch',applications:'Applications',riders:'Riders',zones:'Zones & rates',payouts:'Weekly payouts'};
 const defaultRiderRates = {basePaise:2500,includedMeters:3000,perKmPaise:800};
-const closed = event => ['DELIVERED','RETURNED','CLOSED'].includes(event.status);
+const liveStatuses = ['OPEN','OFFERED','ACCEPTED','AT_KITCHEN','PICKED_UP','EN_ROUTE','ARRIVED','WAITING','REVIEW','RETURN_APPROVED'];
+const finishedStatuses = ['DELIVERED','RETURNED','CLOSED'];
+
+function dispatchView({zoneId,stage,status}, before) {
+  const query = new URLSearchParams({stage});
+  if (zoneId) query.set('zoneId',zoneId);
+  if (status) query.set('status',status);
+  if (before) query.set('before',before);
+  return 'fleet&' + query;
+}
 const labels = {
   ASSIGN:'Assign rider', RETRY:'Resume delivery', AUTHORIZE_RETURN:'Approve return', APPROVE_COMPENSATION:'Approve adjustment',
   REVIEW_APPLICATION:'Review application', SUSPEND:'Suspend rider', REINSTATE:'Restore rider access',
@@ -258,57 +268,77 @@ export function Fleet({data,busy,request,clear,openOrder,orderAccess}) {
   const [source,setSource] = useState(data);
   const [section,select] = useState(data.permissions?.payoutRead && !data.permissions?.dispatch && !data.jobs?.length ? 'payouts' : 'jobs');
   const [status,filter] = useState('');
+  const [query,setQuery] = useState({zoneId:'',stage:data.stage ?? 'ACTIVE',status:''});
+  const [older,setOlder] = useState(false);
+  const [pageError,setPageError] = useState('');
   const [editor,edit] = useState('');
   const [recordEditing,lock] = useState(false);
   const [invite,showInvite] = useState('');
   const [working,setWorking] = useState(false);
   const [error,fail] = useState('');
+  const [stale,markStale] = useState(false);
   const [notice,noteText] = useState('');
   const job = useRef(null);
+  const cooldown = useRef(0);
   useEffect(() => { setSource(data); },[data]);
   useEffect(() => () => job.current?.abort(),[]);
   useEffect(() => {
-    if (section !== 'jobs' || busy || working || editor || recordEditing) return;
-    let activeRequest;
-    async function update() {
-      if (document.hidden || activeRequest || job.current) return;
-      activeRequest = new AbortController();
-      const {signal} = activeRequest;
-      const result = await request('fleet',null,signal);
+    if (section !== 'jobs' || query.stage !== 'ACTIVE' || older || busy || working || editor || recordEditing) return;
+    async function update(signal) {
+      if (job.current) return;
+      if (Date.now() < cooldown.current) return {error:'The service is busy.',kind:'busy',
+        retryAfter:String(Math.ceil((cooldown.current - Date.now()) / 1000))};
+      const result = await request(dispatchView(query),null,signal);
       if (signal.aborted) return;
-      activeRequest = null;
+      if (job.current) return;
       if (result.status === 401) return clear(result.error);
       if (result.status === 403) { setSource(null); showInvite(''); }
-      if (result.data) { setSource(result.data); fail(''); }
-      else fail(result.error || 'Live dispatch update unavailable. Refresh before making changes.');
+      if (result.data) { setSource(result.data); markStale(false); fail(''); }
+      else {
+        markStale(true);
+        fail(workspaceMessage(result));
+      }
+      return result;
     }
-    const timer = setInterval(update,10000);
-    document.addEventListener('visibilitychange',update);
-    return () => {
-      activeRequest?.abort();
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange',update);
-    };
-  },[section,busy,working,editor,recordEditing,request,clear]);
+    return pollWorkspace(update,10000);
+  },[section,query,older,busy,working,editor,recordEditing,request,clear]);
 
-  async function refresh() {
-    if (job.current) return;
+  async function refresh(filters = query, before = null, target = section) {
+    if (job.current || Date.now() < cooldown.current) return;
     const controller = new AbortController();
     job.current = controller;
     setWorking(true);
-    const result = await request('fleet',null,controller.signal);
+    const result = await request(target === 'jobs' ? dispatchView(filters,before) : 'fleet',null,controller.signal);
     if (controller.signal.aborted) return;
     job.current = null;
     setWorking(false);
     if (result.status === 401) return clear(result.error);
-    if (result.data) { setSource(result.data); fail(''); }
+    if (result.data) {
+      if (before) {
+        setSource(current => {
+          const present = new Set((current.jobs ?? []).map(row => row.id));
+          return {...current,nextCursor:result.data.nextCursor,
+            jobs:[...(current.jobs ?? []),...(result.data.jobs ?? []).filter(row => !present.has(row.id))]};
+        });
+        setOlder(true);
+      } else {
+        setSource(result.data);
+        setQuery(filters);
+        setOlder(false);
+      }
+      setPageError('');
+      fail('');
+      markStale(false);
+    }
     else {
       if (result.status === 403) { setSource(null); showInvite(''); }
-      fail(result.error || 'Could not refresh fleet records.');
+      if (before) setPageError(result.error || 'Could not load more dispatch jobs.');
+      else { markStale(true); fail(workspaceMessage(result)); }
+      cooldown.current = Date.now() + (retryAfterMs(result.retryAfter) ?? 0);
     }
   }
   async function submit(body) {
-    if (job.current) return false;
+    if (job.current || stale) return false;
     const controller = new AbortController();
     job.current = controller;
     setWorking(true);
@@ -320,7 +350,14 @@ export function Fleet({data,busy,request,clear,openOrder,orderAccess}) {
     job.current = null;
     setWorking(false);
     if (result.status === 401) { clear(result.error); return false; }
-    if (!result.data) { fail(result.error || 'The action could not be confirmed.'); return false; }
+    if (!result.data) {
+      if (affected(result)) {
+        markStale(true);
+        cooldown.current = Date.now() + (retryAfterMs(result.retryAfter) ?? 0);
+        fail(result.error + ' Outcome unverified. Refresh this record before repeating the action.');
+      } else fail(result.error || 'The action could not be confirmed.');
+      return false;
+    }
     if (result.data.inviteCode) showInvite(result.data.inviteCode);
     noteText('Fleet update recorded.');
     await refresh();
@@ -329,10 +366,10 @@ export function Fleet({data,busy,request,clear,openOrder,orderAccess}) {
 
   const disabled = busy || working;
   const items = source?.[section] ?? [];
-  const jobs = source?.jobs ?? [];
-  const rows = status ? items.filter(row => row.status === status) : items;
+  const rows = status && section !== 'jobs' ? items.filter(row => row.status === status) : items;
   return <div className="desk fleet" aria-busy={working}>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+    {stale && source && <p role="status">Showing the last confirmed dispatch records. Refresh the selection before making changes.</p>}
     {source && <>
       {invite && <section className="fleet-invite" role="status"><h2>Rider activation code</h2>
         <p>Share it privately with this rider. The code is shown once and expires in 24 hours.</p><code>{invite}</code>
@@ -345,35 +382,43 @@ export function Fleet({data,busy,request,clear,openOrder,orderAccess}) {
         {Object.entries(sections)
           .filter(([key]) => key !== 'payouts' || source.permissions?.payoutRead)
           .map(([key,label]) => <button key={key} aria-pressed={section === key} disabled={disabled}
-            onClick={() => {select(key);filter('');edit('');showInvite('');}}>{label}</button>)}
+            onClick={() => {select(key);filter('');edit('');showInvite('');refresh(query,null,key);}}>{label}</button>)}
       </nav>
-      {section === 'jobs' && <dl className="fleet-metrics" aria-label="Dispatch counts">
-        {[['Awaiting rider',jobs.filter(row => row.status === 'OPEN').length],['Offers pending',jobs.filter(row => row.status === 'OFFERED').length],
-          ['Active trips',jobs.filter(row => !closed(row) && !['OPEN','OFFERED','REVIEW','RETURN_APPROVED'].includes(row.status)).length],
-          ['Issues & returns',jobs.filter(row => ['REVIEW','RETURN_APPROVED'].includes(row.status)).length]]
-          .map(([label,count]) => <Fact key={label} label={label}>{count}</Fact>)}
-      </dl>}
       <div className="desk-line fleet-tools">
-        {!!statuses(items).length && <label>Filter by status<select value={status} onChange={event => filter(event.target.value)}>
+        {section === 'jobs' ? <>
+          <label>Zone<select value={query.zoneId} disabled={disabled} onChange={event => refresh({...query,zoneId:event.target.value})}>
+            <option value="">All permitted zones</option>{(source.zones ?? []).map(zone => <option key={zone.id} value={zone.id}>{zone.name}</option>)}
+          </select></label>
+          <label>Queue<select value={query.stage} disabled={disabled} onChange={event => refresh({...query,stage:event.target.value,status:''})}>
+            <option value="ACTIVE">Active dispatch</option><option value="COMPLETED">Closed jobs</option><option value="ALL">All jobs</option>
+          </select></label>
+          <label>Filter by status<select value={query.status} disabled={disabled} onChange={event => refresh({...query,status:event.target.value})}>
+            <option value="">All statuses</option>{(query.stage === 'ACTIVE' ? liveStatuses : query.stage === 'COMPLETED' ? finishedStatuses
+              : [...liveStatuses,...finishedStatuses]).map(key => <option key={key} value={key}>{fleetLabel(key)}</option>)}
+          </select></label>
+        </> : !!statuses(items).length && <label>Filter by status<select value={status} onChange={event => filter(event.target.value)}>
           <option value="">All statuses</option>{statuses(items).map(key => <option key={key} value={key}>{fleetLabel(key)}</option>)}</select></label>}
         <div className="desk-actions">
-          <button disabled={disabled} onClick={refresh}>{working ? 'Updating…' : 'Refresh fleet'}</button>
+          <button disabled={disabled} onClick={() => refresh()}>{working ? 'Updating…' : 'Refresh fleet'}</button>
           {section === 'zones' && source.permissions?.configure &&
             <button className="primary" disabled={disabled || !!editor} onClick={() => edit('ZONE')}>New zone</button>}
           {section === 'payouts' && source.permissions?.payoutPrepare &&
             <button className="primary" disabled={disabled || !!editor} onClick={() => edit('PAYOUT')}>Prepare weekly payout</button>}
         </div>
       </div>
-      {editor === 'ZONE' && <ZoneEditor kitchens={source.kitchens ?? []} busy={disabled} submit={submit} close={() => edit('')}/>}
+      {editor === 'ZONE' && <ZoneEditor kitchens={source.kitchens ?? []} busy={disabled || stale} submit={submit} close={() => edit('')}/>}
       {editor === 'PAYOUT' && <ActionForm action="PREPARE_PAYOUT" row={{}} riders={source.riders ?? []}
-        busy={disabled} submit={submit} onCancel={() => edit('')}/>}
-      <Split key={section} label={sections[section]} rows={rows} busy={disabled} renderItem={row => <>
+        busy={disabled || stale} submit={submit} onCancel={() => edit('')}/>}
+      <Split key={section + query.zoneId + query.stage + query.status} label={sections[section]} rows={rows} busy={disabled} renderItem={row => <>
         <span className="desk-line"><strong>{row.name || row.kitchenName || (row.cycle ? 'Week of ' + row.cycle : '#' + row.id.slice(0,12))}</strong>
           <Tag tone={note(row.status)}>{row.status ? fleetLabel(row.status) : row.enabled ? 'Enabled' : 'Paused'}</Tag></span>
-        <span>{row.zoneId || row.cityCode || row.id}</span>
+        <span>{row.zoneName || row.zoneId || row.cityCode || row.id}</span>
       </>}>
         {row => <Record {...{row,section,source,submit,openOrder,orderAccess,lock}} busy={disabled}/>}
       </Split>
+      {section === 'jobs' && pageError && <p role="alert">{pageError}</p>}
+      {section === 'jobs' && source.nextCursor && <button type="button" disabled={disabled}
+        onClick={() => refresh(query,source.nextCursor)}>{pageError ? 'Retry loading jobs' : 'Load more jobs'}</button>}
     </>}
   </div>;
 }

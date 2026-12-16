@@ -5,8 +5,8 @@ import { partnerApi } from '../../../lib/partner-api.mjs';
 
 const cookie = 'qavoo_rider';
 const validToken = value => typeof value === 'string' && /^[a-f\d]{64}$/.test(value);
-const reply = (data,status = 200) =>
-  NextResponse.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
+const reply = (data,status = 200,retryAfter) =>
+  NextResponse.json(data,{status,headers:{'Cache-Control':'private, no-store',...(retryAfter && {'Retry-After':retryAfter})}});
 
 
 
@@ -17,11 +17,12 @@ function grant(request,result,token = '') {
 }
 
 function jobs(data) {
-  return {rider:data.rider,jobs:data.jobs,payouts:data.payouts,earnings:data.earnings,asOf:data.asOf};
+  const { rider, jobs, activeJob, history, nextCursor, payouts, earnings, asOf } = data;
+  return {rider,jobs,activeJob,history,nextCursor,payouts,earnings,asOf};
 }
 
-function failure({error,status},message = error) {
-  return reply({error:message},status || 502);
+function failure({error,status,retryAfter,code},message = error) {
+  return reply({error:message,code},status || 502,retryAfter);
 }
 
 export async function GET(request) {
@@ -33,7 +34,12 @@ export async function GET(request) {
   }
   const token = request.cookies.get(cookie)?.value;
   if (!validToken(token)) return reply({error:'Sign in to your rider workspace.'},401);
-  const result = await partnerApi('/rider/jobs',undefined,token);
+  const query = new URLSearchParams();
+  for (const key of ['before','limit','mode']) {
+    const value = request.nextUrl.searchParams.get(key);
+    if (value) query.set(key,value);
+  }
+  const result = await partnerApi('/rider/jobs' + (query.size ? '?' + query : ''),undefined,token);
   if (result.status === 401) return grant(request,failure(result));
   return result.data ? reply(jobs(result.data)) : failure(result);
 }
@@ -51,7 +57,7 @@ export async function POST(request) {
     const fields = riderAuth(data.action,data);
     if (!fields) return invalid();
     const result = await partnerApi('/rider/auth',fields);
-    if (!result.data) return failure(result,result.status === 429 ? result.error : 'Could not verify access. Check your credentials.');
+    if (!result.data) return failure(result,[401,403].includes(result.status) ? 'Could not verify access. Check your credentials.' : result.error);
     if (!validToken(result.data.token)) return reply({error:'Could not finish signing in.'},502);
     return grant(request,reply({signedIn:true}),result.data.token);
   }

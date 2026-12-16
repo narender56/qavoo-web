@@ -410,7 +410,7 @@ export function Settlements({ data, busy, request, clear, orderAccess, ...links 
       if (controller.signal.aborted) return interrupted;
       if (response.status === 401) { clear(response.error); return interrupted; }
       if (!response.data?.kitchens || (fields.kitchenId && fields.kitchenId !== response.data.kitchenId)) {
-        show(null);
+        if (response.status === 403) show(null);
         fail((writing ? 'Change recorded. ' : '') + (response.error || 'Refresh the settlement desk.'));
         return interrupted;
       }
@@ -443,7 +443,7 @@ export function Settlements({ data, busy, request, clear, orderAccess, ...links 
         {desk.kitchens.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
       </select></label>}
     </section>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{error}{desk && ' Showing the last confirmed settlement records.'}</p>}
     {notice && <p className="review-success" role="status" tabIndex={-1} ref={result}>{notice}</p>}
     {desk && !desk.kitchenId && <p className="desk-empty">No kitchens are available within your access.</p>}
     {desk?.kitchenId && <div className="finance-content" key={desk.kitchenId}>
@@ -451,7 +451,7 @@ export function Settlements({ data, busy, request, clear, orderAccess, ...links 
         <button disabled={blocked} aria-current={payout ? 'page' : undefined} onClick={() => changeTab(true)}>Payouts</button>
         <button disabled={blocked} aria-current={!payout ? 'page' : undefined} onClick={() => changeTab(false)}>Refunds & chargebacks</button>
       </nav>
-      {payout ? <Preview {...{desk,save,editor,edit,close}} busy={blocked}/> : <section className="finance-panel">
+      {payout ? <Preview {...{desk,save,editor,edit,close}} busy={blocked || !!error}/> : <section className="finance-panel">
         <div className="finance-heading">
           <div><h3>Manual recoveries</h3><p>Use a verified paid order after its cancellation window closes. Track routine cancellation refunds in Orders.</p></div>
           {desk.can.prepare && <button className="primary" disabled={blocked || !!editor} onClick={() => edit('refund')}>New refund or chargeback</button>}
@@ -459,7 +459,7 @@ export function Settlements({ data, busy, request, clear, orderAccess, ...links 
         {editor === 'refund' && desk.can.prepare && <RefundForm {...{desk,save,request,clear,orderAccess}} busy={blocked} onClose={close}/>}
       </section>}
       <History key={payout ? 'p' : 'r'} {...{desk,payout,target,save,orderAccess}} {...links}
-        busy={blocked || !!editor} clearTarget={() => focus(null)}/>
+        busy={blocked || !!editor || !!error} clearTarget={() => focus(null)}/>
     </div>}
   </div>;
 }

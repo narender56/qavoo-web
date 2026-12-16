@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { affected, pollWorkspace, workspaceFetch } from '../../lib/workspace-status.mjs';
 import { Customers, Closures } from './customers';
 import { Support } from './support';
 import { canViewOrders } from '../../lib/orders.mjs';
@@ -21,6 +22,7 @@ import { canMonitor } from '../../lib/monitoring.mjs';
 import { Monitoring } from './monitoring';
 
 const operationPages = ['overview', 'tasks', 'search'];
+const unavailableOrders = {orders:[],incomplete:true};
 const pages = {
   overview: { title: 'Overview', path: 'M3 3h7v10H3zM14 3h7v6h-7zM3 17h7v4H3zM14 13h7v8h-7z' },
   tasks: { title: 'My tasks', path: 'M9 5H5v16h14V5h-4M9 3h6v4H9zM8 13l3 3 5-6' },
@@ -52,18 +54,8 @@ function Brand() {
   return <a href="/" className="admin-brand" aria-label="Qavoo home"><span/>Admin</a>;
 }
 
-async function request(view, body, signal) {
-  try {
-    const response = await fetch('/admin/api' + (body ? '' : '?view=' + view), {
-      cache: 'no-store', signal,
-      ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-    });
-    const data = await response.json();
-    if (response.ok) return { data };
-    return { error: data.error, status: response.status };
-  } catch {
-    return { error: 'Could not reach the service. Check the connection and retry.' };
-  }
+function request(view, body, signal) {
+  return workspaceFetch('/admin/api' + (body ? '' : '?view=' + view),body,signal);
 }
 
 function Login({ signedIn, message }) {
@@ -82,6 +74,7 @@ function Login({ signedIn, message }) {
     const values = Object.fromEntries(new FormData(event.currentTarget));
     setBusy(true);
     setError('');
+    if (target) setReview(target);
     const action = challenge ? (activate ? 'FINISH' : 'MFA') : (activate ? 'START' : 'LOGIN');
     const { data, error } = await request(null, {
       action, ...values, challengeToken: challenge?.challengeToken, confirmationToken: challenge?.confirmationToken,
@@ -202,8 +195,10 @@ export function Dashboard() {
   const [busy, setBusy] = useState(true);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [stale, markStale] = useState(false);
   const [compact, collapse] = useState(false);
   const sequence = useRef(0);
+  const retry = useRef(null);
   const monitorTitle = useRef(null);
   const [review, setReview] = useState(null);
 
@@ -234,18 +229,20 @@ export function Dashboard() {
     return result;
   }
 
-  function clear(message = '') {
+  const clear = useCallback((message = '') => {
     sequence.current++;
     setSession(null);
     setData(null);
     setPage('');
     setError(message);
+    markStale(false);
     setNotice('');
     setBusy(false);
-  }
+  },[]);
 
   async function load(next, initial = false, target = null) {
     const id = ++sequence.current;
+    retry.current = {next,target};
     setBusy(true);
     setError('');
     if (next !== page) {
@@ -255,7 +252,19 @@ export function Dashboard() {
     }
     const identity = await request('session');
     if (sequence.current !== id) return;
-    if (!identity.data) return clear(initial && identity.status === 401 ? '' : identity.error);
+    if (!identity.data) {
+      if (!session || identity.status === 401 || identity.status === 403) {
+        return clear(initial && identity.status === 401 ? '' : identity.error);
+      }
+      setError(identity.error);
+      markStale(true);
+      if (next === 'orders' && target?.id && accessible(session).includes('orders')) {
+        setPage(next);
+        setData(unavailableOrders);
+      }
+      setBusy(false);
+      return;
+    }
     const allowed = accessible(identity.data);
     const active = allowed.includes(next) ? next : allowed[0];
     setSession(identity.data);
@@ -265,10 +274,18 @@ export function Dashboard() {
       setBusy(false);
       return;
     }
-    const result = await request(operationPages.includes(active) ? 'operations' : active === 'roles' ? 'staff' : active);
+    const result = await request(operationPages.includes(active) ? 'operations'
+      : active === 'roles' ? 'staff' : active === 'fleet' ? 'fleet&stage=ACTIVE' : active);
     if (sequence.current !== id) return;
     if (result.status === 401) return clear(result.error);
-    setData(result.data);
+    if (result.data) {
+      setData(result.data);
+      markStale(false);
+    } else {
+      if (result.status === 403) setData(null);
+      else if (active === 'orders' && target?.id && active !== page) setData(unavailableOrders);
+      markStale(true);
+    }
     setError(result.error);
     setBusy(false);
   }
@@ -280,7 +297,8 @@ export function Dashboard() {
     const result = await request(null, body);
     if (result.status === 401) { clear(result.error); return null; }
     if (result.error) {
-      setError(result.error);
+      if (affected(result)) markStale(true);
+      setError(result.error + (affected(result) ? ' Outcome unverified. Refresh this record before repeating the action.' : ''));
       setBusy(false);
       return null;
     }
@@ -301,22 +319,19 @@ export function Dashboard() {
   // Recheck visible records when a tab regains focus or a temporary assignment expires.
   useEffect(() => {
     if (!session || busy) return;
-    let cancelled = false;
-    async function validate() {
-      if (document.hidden) return;
-      const result = await request('session');
-      if (cancelled) return;
+    async function validate(signal) {
+      const result = await request('session',null,signal);
+      if (signal.aborted) return;
       if (result.status === 401) clear(result.error);
       else if (result.data && (result.data.employee.id !== session.employee.id ||
         JSON.stringify(result.data.grants) !== JSON.stringify(session.grants))) {
         setData(null);
         load('');
       }
+      return result;
     }
-    const timer = setInterval(validate, 30000);
-    window.addEventListener('focus', validate);
-    return () => { cancelled = true; clearInterval(timer); window.removeEventListener('focus', validate); };
-  }, [session, busy]);
+    return pollWorkspace(validate,30000);
+  }, [session, busy, clear]);
 
   if (!session) return <div className="admin">{busy ? <p className="admin-check" role="status">Checking access…</p>
     : <Login message={error} signedIn={() => load('')}/>}</div>;
@@ -358,9 +373,14 @@ export function Dashboard() {
         </div>
         {notice && <p className="review-success" role="status">{notice}</p>}
         {error && <p role="alert">{error}</p>}
+        {stale && <div role="status"><p>{data ? 'Showing the last confirmed figures and records. They may be incomplete or out of date.'
+          : 'Current figures and records are unavailable.'}</p><button disabled={busy} onClick={() => {
+            const {next,target} = retry.current ?? {next:page};
+            load(next,false,target);
+          }}>Check current {data ? 'status' : 'records'}</button></div>}
         {!page && <p>No sections are assigned. Ask your administrator to check your access.</p>}
         {data && (operationPages.includes(page) ? <Operations key={employee.id + page} data={data} page={page}
-          busy={busy} save={save} employee={employee} permissions={permissions} searchPhone={searchPhone} openReview={openReview} orderAccess={orderAccess}/>
+          busy={busy || stale} save={save} employee={employee} permissions={permissions} searchPhone={searchPhone} openReview={openReview} orderAccess={orderAccess}/>
           : page === 'orders' ? <Orders key={employee.id} {...{ data, busy, request, clear, openSupport, target:review }}/>
           : page === 'monitoring' ? <Monitoring key={employee.id} {...{data,busy,request,clear}}/>
           : page === 'fleet' ? <Fleet key={employee.id} {...{ data, busy, request, clear, openOrder, orderAccess }}/>
@@ -368,13 +388,13 @@ export function Dashboard() {
           : page === 'settlements' ? <Settlements key={employee.id} {...{ data, busy, request, clear, openOrder, orderAccess, openBankMatch }}/>
           : page === 'finance' ? <Finance key={employee.id} target={review} {...{ data, busy, request, clear, openOrder, orderAccess }}/>
           : page === 'publishing' ? <Publishing key={employee.id} {...{ data, busy, request, clear }}/>
-          : page === 'customers' ? <Customers {...{ data, busy, save, searchPhone, openSupport, openOrder, orderAccess, permissions }}/>
-          : page === 'closures' ? <Closures {...{ data, busy, save }}/>
-          : page === 'support' ? <Support {...{ data, busy, save, employee, openOrder, orderAccess, target:review }}/>
-          : page === 'controls' ? <Controls data={data} busy={busy} save={save}/>
-          : page === 'reviews' ? <Queue target={review} key={permissions.join()} data={data} busy={busy} save={save} permissions={permissions}/>
+          : page === 'customers' ? <Customers {...{ data, save, searchPhone, openSupport, openOrder, orderAccess, permissions }} busy={busy || stale}/>
+          : page === 'closures' ? <Closures {...{ data, save }} busy={busy || stale}/>
+          : page === 'support' ? <Support {...{ data, save, employee, openOrder, orderAccess, target:review }} busy={busy || stale}/>
+          : page === 'controls' ? <Controls data={data} busy={busy || stale} save={save}/>
+          : page === 'reviews' ? <Queue target={review} key={permissions.join()} data={data} busy={busy || stale} save={save} permissions={permissions}/>
           : page === 'audit' ? <Audit events={data.events}/>
-          : <Staff key={page} page={page} session={session} data={data} busy={busy} save={save}/>)}
+          : <Staff key={page} page={page} session={session} data={data} busy={busy || stale} save={save}/>)}
       </div>
     </div>
   </div>;

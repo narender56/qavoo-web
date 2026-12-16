@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { allowedTopics, reportTopics, queues, nextDeadline } from '../../lib/orders.mjs';
 import { Confirm, Tabs, Tag, date, money, text, usePreviewButton } from './desk';
 import { dispatchIssues, dispatchStates } from '../../lib/admin-dispatch.mjs';
+import { affected, pollWorkspace, retryAfterMs, workspaceMessage } from '../../lib/workspace-status.mjs';
 import './orders.css';
 
 const label = value => ({
@@ -27,6 +28,8 @@ function Report({ row, request, clear, disabled, openSupport, refresh }) {
   const button = usePreviewButton(preview);
   const controller = useRef(null);
   const draft = useRef(null);
+  const [unverified,markUnverified] = useState(false);
+  const retryAt = useRef(0);
   useEffect(() => () => controller.current?.abort(), []);
   const available = allowedTopics(row);
   const changed = topic && (!available.includes(topic) || (preview && preview.status !== row.status));
@@ -39,7 +42,8 @@ function Report({ row, request, clear, disabled, openSupport, refresh }) {
     fail('');
   }
   async function confirm() {
-    if (controller.current || disabled || changed) return;
+    if (controller.current || disabled || (changed && !unverified)) return;
+    if (Date.now() < retryAt.current) return fail('The service is busy. Check this report again shortly.');
     const job = new AbortController();
     controller.current = job;
     send(true);
@@ -49,7 +53,15 @@ function Report({ row, request, clear, disabled, openSupport, refresh }) {
     controller.current = null;
     send(false);
     if (response.status === 401) return clear(response.error);
-    if (!response.data?.caseId) return fail(response.error || 'Could not confirm submission. Retry to check the same report.');
+    if (!response.data?.caseId) {
+      if (affected(response)) {
+        markUnverified(true);
+        retryAt.current = Date.now() + (retryAfterMs(response.retryAfter) ?? 0);
+        return fail('Report outcome unverified. Check the same report to recover the result without sending a duplicate.');
+      }
+      markUnverified(false);
+      return fail(response.error || 'Could not confirm submission.');
+    }
     complete(response.data.caseId);
     refresh();
   }
@@ -77,8 +89,8 @@ function Report({ row, request, clear, disabled, openSupport, refresh }) {
         <button type="button" onClick={() => { choose(''); write(''); fail(''); }}>Discard</button>
       </div>
     </form>
-    {preview && <Confirm label="Submit report" busy={pending} onCancel={() => show(null)}
-      blocked={!!changed || disabled} summary={reportTopics[topic]} onSave={confirm}>
+    {preview && <Confirm label={unverified ? 'Check report status' : 'Submit report'} busy={pending} onCancel={unverified ? undefined : () => show(null)}
+      blocked={(!unverified && !!changed) || disabled} summary={reportTopics[topic]} onSave={confirm}>
       <strong>{row.kitchen} · {row.id}</strong>
       <p>{message}</p><p>Only staff can see this note. No customer reply will be sent.</p>
     </Confirm>}
@@ -199,16 +211,12 @@ function useQueue(data, request, clear, busy) {
   const [stale, mark] = useState('');
   const [paused, pause] = useState(false);
   const [revision, tick] = useState(0);
-  useEffect(() => { replace(data); mark(''); }, [data]);
+  useEffect(() => { replace(data); mark(data.incomplete ? 'Queue data unavailable.' : ''); }, [data]);
   useEffect(() => {
     if (busy || paused) return;
-    let job;
-    async function refresh() {
-      if (document.hidden || job) return;
-      job = new AbortController();
-      const result = await request('orders', null, job.signal);
-      if (job.signal.aborted) return;
-      job = null;
+    async function refresh(signal) {
+      const result = await request('orders', null, signal);
+      if (signal.aborted) return;
       if (result.status === 401) return clear(result.error);
       if (result.status === 403) {
         replace(null);
@@ -216,15 +224,10 @@ function useQueue(data, request, clear, busy) {
       } else if (result.data?.orders) {
         replace(result.data);
         mark('');
-      } else mark('Showing the last successful update. Refresh before reporting an exception.');
+      } else mark(workspaceMessage(result) + ' Order queues show the last confirmed update.');
+      return result;
     }
-    const timer = setInterval(refresh,15000);
-    document.addEventListener('visibilitychange',refresh);
-    return () => {
-      job?.abort();
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange',refresh);
-    };
+    return pollWorkspace(refresh,15000);
   },[request,busy,paused,clear,data]);
   return { snapshot, stale, paused, pause, revision, refresh:() => tick(v => v + 1) };
 }
@@ -269,6 +272,9 @@ export function Orders({ data, busy, request, clear, openSupport, target }) {
   const choices = queues(orders,query,kitchen,method);
   const { rows, label:heading } = choices[tab];
   const active = rows.find(row => row.id === picked);
+  useEffect(() => {
+    if (target?.id) { pick(target.id); show(true); }
+  },[target]);
   useEffect(() => { if (!picked && rows[0]) pick(rows[0].id); },[picked,rows]);
   function update(set, value) {
     set(value); pick(null); show(false);
@@ -279,7 +285,8 @@ export function Orders({ data, busy, request, clear, openSupport, target }) {
   if (!snapshot) return <p role="alert">{stale}</p>;
   return <div className="desk orders">
     <div className="desk-line">
-      <small><Tag tone={stale || paused ? 'amber' : 'green'}>{paused ? 'Paused' : stale ? 'Offline' : 'Live · 15s'}</Tag> Updated {time(snapshot.now)}</small>
+      <small><Tag tone={stale || paused ? 'amber' : 'green'}>{paused ? 'Paused' : stale || snapshot.incomplete ? 'Awaiting fresh data' : 'Live'}</Tag>
+        {snapshot.now && <> Updated {time(snapshot.now)}</>}</small>
       <button className="text-button" disabled={busy} onClick={() => pause(!paused)}>{paused ? 'Resume' : 'Pause'} live updates</button>
     </div>
     {stale && <p role="alert">{stale}</p>}
@@ -297,10 +304,11 @@ export function Orders({ data, busy, request, clear, openSupport, target }) {
         <option value="DELIVERY">Delivery</option>
       </select>
     </div>
-    <Tabs label="Order queues" choices={choices} current={tab} onChange={value => update(select,value)} disabled={busy}/>
+    {!snapshot.incomplete && <Tabs label={stale ? 'Order queues · last confirmed counts' : 'Order queues'}
+      choices={choices} current={tab} onChange={value => update(select,value)} disabled={busy}/>}
     <div className="desk-columns" data-details={details}>
       <section ref={list} className="desk-directory" tabIndex={-1} aria-label="Order list">
-        <h2>{heading} <span>{rows.length}</span></h2>
+        <h2>{heading} {!snapshot.incomplete && <span>{rows.length}</span>}</h2>
         {rows.map(row => <button key={row.id} disabled={busy} aria-pressed={row.id === picked}
           onClick={() => { pick(row.id); show(true); focus(record); }}>
           <span className="desk-line"><strong>{row.kitchen}</strong><Tag tone={tone(row)}>{label(row.status)}</Tag></span>
@@ -312,12 +320,13 @@ export function Orders({ data, busy, request, clear, openSupport, target }) {
           <span className="order-hint">{row.next}</span>
           {nextDeadline(row,snapshot.now) && <small>{nextDeadline(row,snapshot.now)}</small>}
         </button>)}
-        {!rows.length && <p className="desk-empty" role="status">No matching orders in this view.</p>}
+        {!rows.length && <p className="desk-empty" role="status">{stale || snapshot.incomplete
+          ? 'Current order counts are unavailable.' : 'No matching orders in this view.'}</p>}
       </section>
       <article ref={record} className="desk-detail" tabIndex={-1} aria-label="Order details">
         <button className="back-results" onClick={() => { show(false); focus(list); }}>← Back to orders</button>
         <div>
-          {active ? <Details key={picked} id={picked} disabled={busy || !!stale}
+          {(active || (details && picked)) ? <Details key={picked} id={picked} disabled={busy}
             {...{ snapshot, revision, refresh, request, clear, openSupport }}/> :
             <p role="status">{picked ? 'This order is no longer in this view. Select another order or change the filters.' : 'Select an order to view its details.'}</p>}
         </div>

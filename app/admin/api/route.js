@@ -14,12 +14,17 @@ import { workspaceRequest, hostedWebsite } from '../../../lib/service-origin.mjs
 import { partnerApi } from '../../../lib/partner-api.mjs';
 
 const cookie = 'qavoo_admin';
-function reply(data, status = 200) {
-  return NextResponse.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
+function reply(data, status = 200, retryAfter) {
+  return NextResponse.json(data, { status, headers: { 'Cache-Control': 'private, no-store',
+    ...(retryAfter && {'Retry-After':retryAfter}) } });
 }
 
 function fail(error, status) {
   return reply({ error }, status);
+}
+
+function failure({error,status,retryAfter,code}) {
+  return reply({error,code},status || 502,retryAfter);
 }
 
 
@@ -60,9 +65,17 @@ export async function GET(request) {
   if (view === 'finance') return change('finance', { action:'REPORT', period:'MONTH' }, token);
   const path = reads.get(view);
   if (!path) return fail('Unknown section.', 400);
-  const { data, error, status } = await partnerApi('/admin/' + path, undefined, token);
-  if (status === 401) return unauthorized();
-  if (error) return fail(error, status || 502);
+  const query = new URLSearchParams();
+  if (view === 'fleet') {
+    for (const key of ['zoneId','stage','status','before','limit']) {
+      const value = request.nextUrl.searchParams.get(key);
+      if (value) query.set(key,value);
+    }
+  }
+  const result = await partnerApi('/admin/' + path + (query.size ? '?' + query : ''), undefined, token);
+  if (result.status === 401) return unauthorized();
+  if (result.error) return failure(result);
+  const {data} = result;
   if (path === 'partners' && data.applications?.some(row => row.canVerify)) {
     data.verificationDocuments = verificationChecklist((await publishedSite()).verificationDocuments);
   }
@@ -116,8 +129,9 @@ function fields(input, names) {
 
 async function authenticate(request, input, route) {
   const [path, ...names] = route;
-  const { data, error, status } = await partnerApi('/admin/auth/' + path, fields(input, names));
-  if (error) return fail(error, status || 502);
+  const result = await partnerApi('/admin/auth/' + path, fields(input, names));
+  if (result.error) return failure(result);
+  const {data} = result;
   if (input.action === 'LOGIN') return reply({ challengeToken: data.challengeToken });
   if (input.action === 'START') return reply({ confirmationToken: data.confirmationToken, secret: data.secret });
   if (!/^[a-f0-9]{64}$/.test(data.token)) return fail('Sign-in did not finish. Please retry.', 502);
@@ -128,10 +142,10 @@ const staffActions = new Set(['SET_ACCESS', 'DISABLE', 'ENABLE', 'REVOKE_SESSION
 const validId = id => typeof id === 'string' && /^[\w-]{1,100}$/.test(id);
 
 async function change(path, body, token, review = false) {
-  const { data, error, status } = await partnerApi('/admin/' + path, body, token);
-  if (status === 401) return unauthorized();
-  if (error) return fail(error, status || 502);
-  return reply(review ? { saved: true } : data);
+  const result = await partnerApi('/admin/' + path, body, token);
+  if (result.status === 401) return unauthorized();
+  if (result.error) return failure(result);
+  return reply(review ? { saved: true } : result.data);
 }
 
 const endpoints = new Map([

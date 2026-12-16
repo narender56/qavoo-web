@@ -1,8 +1,4 @@
 .fleet { display:grid; gap:1rem; }
-.fleet-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(8rem,1fr)); gap:.55rem; margin:0; }
-.fleet-metrics > div { background:#edf6f1; padding:.7rem; border-radius:11px; display:grid; gap:.3rem; }
-.fleet-metrics dt { color:#39584b; font-size:.86rem; }
-.fleet-metrics dd { font-size:1.55rem; font-weight:800; margin:0; }
 .fleet-facts { display:grid; gap:.38rem; margin:.6rem 0; min-width:0; }
 .fleet-facts > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.15rem .8rem; }
 .fleet-facts dt { color:var(--secondary); }

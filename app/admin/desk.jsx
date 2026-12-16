@@ -63,7 +63,7 @@ export function Confirm({ busy, blocked = false, onCancel, onSave, summary, chil
     {children}
     <div className="desk-actions">
       <button className={danger ? 'negative' : 'primary'} type="button" disabled={busy || blocked} onClick={onSave}>{busy ? 'Saving…' : label}</button>
-      <button type="button" disabled={busy} onClick={onCancel}>Edit</button>
+      {onCancel && <button type="button" disabled={busy} onClick={onCancel}>Edit</button>}
     </div>
   </section>;
 }

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fleetLabel, riderActions, riderIssues, vehicles } from '../../lib/fleet.mjs';
 import { financeMoney as money } from '../../lib/finance.mjs';
+import { affected, pollWorkspace, retryAfterMs, workspaceFetch } from '../../lib/workspace-status.mjs';
 
 const endpoint = '/rider/api';
 const expiry = stamp => typeof stamp === 'number' ? stamp : Date.parse(stamp);
@@ -16,16 +17,10 @@ const digits = value => String(value).trim().replace(/^\+91\s*/, '');
 const phone = value => '+91' + digits(value);
 const active = job => !['DELIVERED','RETURNED','CLOSED'].includes(job.status);
 
-async function request(fields, view, signal) {
-  try {
-    const response = await fetch(endpoint + (view ? '?view=' + view : ''),{
-      cache:'no-store',signal,...(fields && {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(fields)}),
-    });
-    const data = await response.json();
-    return response.ok ? {data} : {error:data.error,status:response.status};
-  } catch {
-    return {error:'Connection interrupted. Check your connection and retry.'};
-  }
+function request(fields, view, signal, options) {
+  const query = new URLSearchParams(options);
+  if (view) query.set('view',view);
+  return workspaceFetch(endpoint + (query.size ? '?' + query : ''),fields,signal);
 }
 
 function MobileNumber({defaultValue}) {
@@ -279,7 +274,7 @@ function Job({job,run,busy,error,localOffset,onUpdate,connected}) {
 }
 
 function Statements({payouts,earnings,held}) {
-  return <section className="rider-card"><h2>Weekly statements</h2>
+  return <section className="rider-card"><h2>Recent weekly statements</h2>
     <p>Transfer confirmation and bank matching are recorded separately.</p>
     {held && <p className="rider-note">New payouts are on hold. Earlier payment activity stays in your statements.</p>}
     {payouts.length ? payouts.map(row => <article key={row.id} className="rider-statement">
@@ -289,7 +284,7 @@ function Statements({payouts,earnings,held}) {
         {row.providerRef && <div><dt>Transfer reference</dt><dd>{row.providerRef}</dd></div>}
         {row.matchedAt && <div><dt>Matched at</dt><dd>{clock(row.matchedAt)}</dd></div>}</dl>
     </article>) : <p>No weekly payouts recorded yet.</p>}
-    <h3>Earnings activity</h3>
+    <h3>Recent earnings activity</h3>
     {!earnings.length && <p>No earnings recorded yet.</p>}
     {earnings.map(row => <article key={row.id} className="rider-statement">
       <div className="rider-line"><strong>{row.kind === 'COMPENSATION' ? 'Approved adjustment' : 'Delivery earnings'}</strong>
@@ -304,74 +299,124 @@ export function RiderWorkspace() {
   const [ready,setReady] = useState(false);
   const [busy,working] = useState(false);
   const [error,fail] = useState('');
-  const [stale,mark] = useState(false);
+  const [stale,mark] = useState('');
+  const [checked,confirmUpdate] = useState('');
   const [refreshing,load] = useState(false);
   const [tab,select] = useState('jobs');
+  const [historyBusy,setHistoryBusy] = useState(false);
+  const [historyError,setHistoryError] = useState('');
   const generation = useRef(0);
   const pending = useRef(false);
   const draft = useRef(null);
+  const writing = useRef(false);
+  const checkAfter = useRef(0);
 
-  async function refresh(initial = false) {
-    if (pending.current) return;
+  async function refresh(initial = false, currentOnly = false, signal) {
+    if (pending.current || writing.current) return;
+    if (Date.now() < checkAfter.current) return {error:'The service is busy.',kind:'busy',
+      retryAfter:String(Math.ceil((checkAfter.current - Date.now()) / 1000))};
     pending.current = true;
     load(true);
     const before = generation.current;
-    const result = await request();
+    const result = await request(undefined,undefined,signal,currentOnly ? {mode:'current'} : undefined);
     pending.current = false;
     load(false);
-    if (generation.current !== before) return;
+    if (signal?.aborted || generation.current !== before) return;
     setReady(true);
     if (result.data) {
       const serverTime = expiry(result.data.asOf);
       const observedAt = Number.isFinite(serverTime) ? serverTime : Date.now();
-      setData({...result.data,clockOffset:observedAt - Date.now(),lastCheckedAt:observedAt});
-      mark(false);
-    } else if (result.status === 401) {
+      const current = result.data;
+      const activeJob = Object.hasOwn(current,'activeJob') ? current.activeJob : current.jobs?.find(active) ?? null;
+      const clock = {clockOffset:observedAt - Date.now(),lastCheckedAt:observedAt};
+      if (currentOnly) {
+        setData(old => old && ({...old,rider:{...old.rider,...current.rider},activeJob,...clock}));
+      } else {
+        setHistoryError('');
+        setData({...current,activeJob,history:current.history ?? current.jobs?.filter(job => !active(job)) ?? [],...clock});
+      }
+      if (!currentOnly && draft.current?.uncertain) {
+        const {id} = draft.current;
+        const job = activeJob?.id === id ? activeJob
+          : (current.history ?? current.jobs ?? []).find(item => item.id === id);
+        confirmUpdate(!id ? 'Current availability checked.'
+          : job ? 'Trip #' + id + ' is ' + fleetLabel(job.status) + '.'
+            : 'Trip #' + id + ' is no longer in the current assignment or recent deliveries. Contact Qavoo to verify that update.');
+        draft.current.uncertain = false;
+        fail('');
+      }
+      if (!draft.current?.uncertain) mark('');
+    } else if ([401,403].includes(result.status)) {
       draft.current = null;
       setData(null);
       if (!initial) fail(result.error);
     } else {
-      mark(true);
+      checkAfter.current = Date.now() + (retryAfterMs(result.retryAfter) ?? 0);
+      mark(result.kind || 'unverified');
       if (initial) fail(result.error);
     }
+    return result;
   }
 
   useEffect(() => { refresh(true); },[]);
   useEffect(() => {
     if (!data?.rider) return;
-    const visible = () => { if (!document.hidden && !busy) refresh(); };
     const disconnected = () => {
       generation.current++;
-      mark(true);
+      mark('offline');
     };
-    const interval = setInterval(visible,5000);
-    document.addEventListener('visibilitychange',visible);
+    const stop = pollWorkspace(signal => refresh(false,true,signal),5000);
     window.addEventListener('offline',disconnected);
-    window.addEventListener('online',visible);
     return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange',visible);
+      stop();
       window.removeEventListener('offline',disconnected);
-      window.removeEventListener('online',visible);
     };
-  },[data?.rider?.id,busy]);
+  },[data?.rider?.id]);
 
   function updateJob(job) {
     setData(old => {
-      if (!old || old.jobs?.some(entry => entry.id === job.id && entry.version > job.version)) return old;
-      const others = (old.jobs ?? []).filter(entry => entry.id !== job.id);
-      return {...old,jobs:job.riderId === old.rider.id ? [job,...others] : others};
+      if (!old || (old.activeJob?.id === job.id && old.activeJob.version > job.version)) return old;
+      if (job.riderId === old.rider.id && active(job)) return {...old,activeJob:job};
+      const activeJob = old.activeJob?.id === job.id ? null : old.activeJob;
+      if (job.riderId !== old.rider.id) return {...old,activeJob};
+      return {...old,activeJob,history:[job,...(old.history ?? []).filter(item => item.id !== job.id)]};
     });
   }
 
+  async function olderDeliveries() {
+    if (historyBusy || !data?.nextCursor) return;
+    setHistoryBusy(true);
+    setHistoryError('');
+    const currentGeneration = generation.current;
+    const before = data.nextCursor;
+    const result = await request(undefined,undefined,undefined,{before});
+    setHistoryBusy(false);
+    if (generation.current !== currentGeneration) return;
+    if (result.status === 401) {
+      draft.current = null;
+      setData(null);
+      fail(result.error);
+    } else if (result.data) {
+      setData(old => {
+        if (!old || old.nextCursor !== before) return old;
+        const present = new Set((old.history ?? []).map(job => job.id));
+        return {...old,nextCursor:result.data.nextCursor,
+          history:[...(old.history ?? []),...(result.data.history ?? []).filter(job => !present.has(job.id))]};
+      });
+    } else setHistoryError(result.error || 'Could not load older deliveries.');
+  }
+
   async function run(fields) {
-    if (busy || stale) return false;
+    if (busy || stale || writing.current || draft.current?.uncertain) return false;
+    writing.current = true;
     fail('');
+    confirmUpdate('');
     working(true);
     generation.current++;
     const signature = JSON.stringify({...fields,code:undefined});
-    if (draft.current?.signature !== signature) draft.current = {signature,key:crypto.randomUUID()};
+    if (draft.current?.signature !== signature) draft.current = {signature,key:crypto.randomUUID(),id:fields.id};
     const result = await request({...fields,requestId:draft.current.key});
+    writing.current = false;
     working(false);
     if (result.data) {
       draft.current = null;
@@ -379,13 +424,20 @@ export function RiderWorkspace() {
       if (result.data.job) updateJob(result.data.job);
       return true;
     }
-    fail(result.error);
-    if (result.status === 401) {
+    if ([401,403].includes(result.status)) {
       draft.current = null;
       setData(null);
+      fail(result.error);
+    } else if (affected(result)) {
+      draft.current.uncertain = true;
+      checkAfter.current = Date.now() + (retryAfterMs(result.retryAfter) ?? 0);
+      mark(result.kind || 'unverified');
+      fail('Outcome unverified. Check the latest trip status before repeating this action.');
+    } else {
+      draft.current = null;
+      fail(result.error);
+      if (result.status === 409) await refresh();
     }
-    if (result.status == null || result.status >= 500) mark(true);
-    if (result.status === 409) await refresh();
     return false;
   }
 
@@ -404,10 +456,12 @@ export function RiderWorkspace() {
       : !rider ? <Access onLogin={() => refresh()} initialError={error}/>
       : <section className="rider-board">
         <div className="rider-top"><div><p className="rider-kicker">Rider workspace</p><h1>{rider.name}</h1></div>
-          <button type="button" disabled={busy || refreshing} onClick={() => refresh()}>{refreshing ? 'Refreshing…' : 'Refresh'}</button></div>
+          <button type="button" disabled={busy || refreshing} onClick={() => refresh().then(result => {
+            if (affected(result) && Date.now() < checkAfter.current) mark(result.kind || 'unverified');
+          })}>{refreshing ? 'Refreshing…' : draft.current?.uncertain ? 'Check trip status' : 'Refresh'}</button></div>
         <div className="rider-card rider-line">
           <div><strong>{stale ? 'Availability unverified' : rider.availability ? 'Available' : 'Unavailable'}</strong>
-            <p>{stale ? 'Reconnect to check whether you can receive offers.' :
+            <p>{stale ? 'Check the latest status before accepting offers.' :
               rider.availability ? 'Ready to receive offers in your zone.' : 'You will receive no new offers.'}</p></div>
           <button disabled={busy || stale || rider.status !== 'ACTIVE'} type="button"
             onClick={() => run({action:'AVAILABILITY',version:rider.version,available:!rider.availability})}>
@@ -415,25 +469,30 @@ export function RiderWorkspace() {
         </div>
         {rider.status === 'SUSPENDED' && <p className="rider-note" role="status">Rider access is restricted. Contact Qavoo about any current trip.</p>}
         {stale && <div className="rider-note" role="status">
-          <strong>Connection interrupted</strong>
-          <p>Delivery actions and location sharing are paused until the workspace reconnects.</p>
+          <strong>{stale === 'busy' ? 'Service busy' : stale === 'offline' ? 'Connection interrupted' : 'Trip status unverified'}</strong>
+          <p>Showing the last confirmed trip. Delivery actions and location sharing are paused until the next successful check.</p>
           {data.lastCheckedAt != null && <p>Last confirmed at {lastChecked(data.lastCheckedAt)}</p>}
         </div>}
         {error && <p className="rider-error" role="alert">{error}</p>}
+        {checked && <p className="rider-note" role="status">{checked}</p>}
         <nav className="rider-tabs" aria-label="Rider sections">
           <button aria-pressed={tab === 'jobs'} onClick={() => select('jobs')}>Deliveries</button>
           <button aria-pressed={tab === 'payouts'} onClick={() => select('payouts')}>Payouts</button>
         </nav>
+        {tab === 'payouts' && stale && <p>Recent payout and earnings figures are from the last confirmed update.</p>}
         {tab === 'payouts' ? <Statements payouts={data.payouts ?? []} earnings={data.earnings ?? []} held={rider.payoutHeld}/> : <>
-          {(data.jobs ?? []).filter(job => active(job)).map(job => <Job key={job.id}
-            job={stale ? {...job,pickupAddress:null,destination:null,phone:null,recipient:null} : job}
-            localOffset={data.clockOffset ?? 0} run={run} busy={busy || stale} error={error} onUpdate={updateJob} connected={!stale}/>)}
-          {!(data.jobs ?? []).some(active) && <section className="rider-card"><h2>{stale ? 'No confirmed delivery to show' : 'No delivery assigned'}</h2>
+          {data.activeJob && <Job key={data.activeJob.id}
+            job={stale ? {...data.activeJob,pickupAddress:null,destination:null,phone:null,recipient:null} : data.activeJob}
+            localOffset={data.clockOffset ?? 0} run={run} busy={busy || stale} error={error} onUpdate={updateJob} connected={!stale}/>}
+          {!data.activeJob && <section className="rider-card"><h2>{stale ? 'No confirmed delivery to show' : 'No delivery assigned'}</h2>
             <p>{stale ? 'Refresh once you reconnect to check for assignments.' :
               rider.availability ? 'New offers will appear here.' : 'Go available when you’re ready to deliver.'}</p></section>}
-          {(data.jobs ?? []).some(job => !active(job)) && <details className="rider-card">
+          {!!data.history?.length && <details className="rider-card">
             <summary>Recent deliveries</summary>
-            {(data.jobs ?? []).filter(job => !active(job)).map(job => <p key={job.id}>#{job.id.slice(0,10)} · {fleetLabel(job.status)}</p>)}
+            {data.history.map(job => <p key={job.id}>#{job.id.slice(0,10)} · {fleetLabel(job.status)}</p>)}
+            {historyError && <p className="rider-error" role="alert">{historyError}</p>}
+            {data.nextCursor && <button type="button" disabled={historyBusy || stale} onClick={olderDeliveries}>
+              {historyBusy ? 'Loading deliveries…' : historyError ? 'Retry older deliveries' : 'Load older deliveries'}</button>}
           </details>}
         </>}
       </section>}

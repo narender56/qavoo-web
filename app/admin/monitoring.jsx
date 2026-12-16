@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatAge, intakeBody, oppositeIntake } from '../../lib/monitoring.mjs';
 import { Confirm, date, Tag, usePreviewButton } from './desk';
+import { pollWorkspace, retryAfterMs, workspaceMessage } from '../../lib/workspace-status.mjs';
 import './monitoring.css';
 
 const serviceNames = {orders:'Orders API',payments:'Payments API',realtime:'Realtime gateway'};
@@ -156,23 +157,21 @@ export function Monitoring({data,busy,request,clear}) {
   const [snapshot,replace] = useState(data);
   const [working,work] = useState(false);
   const [refreshing,loading] = useState(false);
-  const [stale,mark] = useState(false);
+  const [stale,mark] = useState('');
   const [message,note] = useState('');
   const [error,fail] = useState('');
   const read = useRef(null);
   const mutation = useRef(null);
+  const cooldown = useRef(0);
 
   useEffect(() => {
     replace(data);
-    mark(false);
+    mark('');
   },[data]);
   useEffect(() => {
-    const resume = () => { if (!document.hidden) refresh(); };
-    const timer = setInterval(resume,12000);
-    document.addEventListener('visibilitychange',resume);
+    const stop = pollWorkspace(signal => refresh(signal,true),12000);
     return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange',resume);
+      stop();
       read.current?.abort();
       read.current = null;
       mutation.current?.abort();
@@ -193,23 +192,26 @@ export function Monitoring({data,busy,request,clear}) {
     return false;
   }
 
-  async function refresh() {
+  async function refresh(signal, background = false) {
     if (read.current || mutation.current) return false;
+    if (Date.now() < cooldown.current) return {error:'The service is busy.',kind:'busy',
+      retryAfter:String(Math.ceil((cooldown.current - Date.now()) / 1000))};
     const controller = new AbortController();
     read.current = controller;
     loading(true);
-    const result = await request('monitoring',null,controller.signal);
+    const result = await request('monitoring',null,signal ? AbortSignal.any([signal,controller.signal]) : controller.signal);
     if (controller.signal.aborted) return false;
     read.current = null;
     loading(false);
     if (accessChanged(result)) return false;
     if (result.data) {
       replace(result.data);
-      mark(false);
-      return result.data;
+      mark('');
+      return background ? result : result.data;
     }
-    mark(true);
-    return false;
+    cooldown.current = Date.now() + (retryAfterMs(result.retryAfter) ?? 0);
+    mark(workspaceMessage(result));
+    return background ? result : false;
   }
 
   async function submit(fields) {
@@ -231,7 +233,8 @@ export function Monitoring({data,busy,request,clear}) {
       replace(old => ({...old,intake:result.data.intake}));
     } else {
       fail(result.error || 'Could not confirm the change. Check the current intake state before trying again.');
-      mark(true);
+      cooldown.current = Date.now() + (retryAfterMs(result.retryAfter) ?? 0);
+      mark(workspaceMessage(result));
     }
     const updated = await refresh();
     if (recorded) {
@@ -250,13 +253,13 @@ export function Monitoring({data,busy,request,clear}) {
         {refreshing ? 'Refreshing…' : 'Refresh monitoring'}</button>
     </div>
     {stale && <div className="monitor-stale" role="status">
-      Showing the last confirmed sample. Refresh successfully before changing order intake.
+      {stale} Showing the last confirmed sample. Refresh successfully before changing order intake.
     </div>}
     {error && <p role="alert">{error}</p>}
     {message && <p className="review-success" role="status">{message}</p>}
     {snapshot && <>
       <Intake intake={snapshot.intake} canChange={snapshot.canChangeIntake} busy={busy || working} stale={stale} onSubmit={submit}/>
-      <Health values={snapshot.health}/>
+      <Health values={stale ? undefined : snapshot.health}/>
       <Queues queues={snapshot.queues}/>
     </>}
   </div>;
