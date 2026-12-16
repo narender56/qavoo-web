@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { localOrigin, partnerApi } from '../../../../lib/partner-api.mjs';
+import { workspaceRequest } from '../../../../lib/service-origin.mjs';
+import { partnerApi } from '../../../../lib/partner-api.mjs';
 import { changeFields } from '../../../../lib/kitchen-application.mjs';
 
 const cookie = 'qavoo_case';
@@ -27,10 +28,8 @@ function publicCase(record) {
 }
 
 export async function POST(request) {
-  const host = request.headers.get('host');
-  if (!host || localOrigin(request.headers.get('origin')) !== request.nextUrl.protocol + '//' + host ||
-      (request.headers.has('x-forwarded-host') && request.headers.get('x-forwarded-host') !== host)) {
-    return reply({ error: 'Local access only.' }, 403);
+  if (!workspaceRequest(request)) {
+    return reply({ error: 'Open this page from the configured Qavoo website.' }, 403);
   }
   const length = Number(request.headers.get('content-length'));
   if (!length || length > 12288 || request.headers.get('content-type')?.split(';')[0] !== 'application/json') {

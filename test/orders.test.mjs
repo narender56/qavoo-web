@@ -65,3 +65,15 @@ test('server time controls deadline labels and terminal orders have no active ET
   assert.equal(nextDeadline({...order,etaAt:earlier,status:'CANCELLED',refundStatus:'REFUNDED',refundDueAt:earlier},now),'');
   assert.equal(nextDeadline({...order,etaAt:earlier,status:'COLLECTED'},now),'');
 });
+
+test('returned deliveries and uncollected pickups have a separate terminal queue', () => {
+  const returned = {...order,id:'returned',status:'RETURNED',fulfillment:'DELIVERY'};
+  const uncollected = {...order,id:'uncollected',status:'NOT_COLLECTED'};
+  const rows = queues([order,returned,uncollected],'');
+  assert.deepEqual(rows.unfulfilled.rows,[returned,uncollected]);
+  assert.deepEqual(rows.active.rows,[order]);
+  assert.deepEqual(rows.completed.rows,[]);
+  assert.deepEqual(rows.checkout.rows,[]);
+  assert.deepEqual(allowedTopics(returned),['ORDER']);
+  assert.equal(nextDeadline({...returned,etaAt:'2026-03-05T05:33:15Z'},'2026-03-05T05:30:00Z'),'');
+});

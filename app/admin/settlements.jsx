@@ -1,3 +1,4 @@
+import { useHosted, FinanceMode } from './environment';
 import { useEffect, useRef, useState } from 'react';
 import { financeMoney as money, toPaise } from '../../lib/finance.mjs';
 import { actionsFor, needsReason, payoutBlock, requiresEvidence } from '../../lib/settlements.mjs';
@@ -6,7 +7,7 @@ import { FinanceAction } from './finance';
 import './settlements.css';
 
 const actionNames = {
-  APPROVE:'Approve', VOID:'Void request', SUBMIT:'Submit to simulator', CONFIRM:'Confirm outcome',
+  APPROVE:'Approve', VOID:'Void request', SUBMIT:'Record submission', CONFIRM:'Confirm outcome',
   FAIL:'Record failure', RETURN:'Record return', UNKNOWN:'Mark outcome unknown', ACKNOWLEDGE:'Record acknowledgement',
 };
 const stages = {
@@ -17,17 +18,17 @@ const stages = {
 const hints = {
   APPROVE:'An independent approval authorizes the next step. It does not record payment.',
   VOID:'Release the reservation and keep the original request in the history.',
-  SUBMIT:'Start a simulated transfer. Confirmation and bank matching are separate steps.',
+  SUBMIT:'Record the attempt. This action does not move funds. Confirmation and bank matching are separate steps.',
   UNKNOWN:'Keep the reservation in place. Check the original attempt before taking further action.',
   CONFIRM:'Record the provider’s outcome against this reference. Bank matching is separate.',
   FAIL:'Use only a definitive provider failure. For uncertain results, keep the original attempt open.',
   RETURN:'Record the full transfer as returned. Its cash value carries forward to a future cycle.',
-  ACKNOWLEDGE:'Record acknowledgement from the simulated provider. Bank credit remains unconfirmed.',
+  ACKNOWLEDGE:'Record acknowledgement from the provider. Bank credit remains unconfirmed.',
 };
 const referenceFor = row => row.transferReference || row.reference;
 const referencePattern = '[A-Za-z0-9](?:[A-Za-z0-9._]|/|-){0,79}';
 const payoutPattern = '[A-Za-z0-9](?:[A-Za-z0-9._:]|/|-){2,119}';
-const method = value => value === 'DEMO_BANK' ? 'Demo bank' : 'Demo UPI';
+const method = value => ({BANK:'Bank',UPI:'UPI',DEMO_BANK:'Demo bank',DEMO_UPI:'Demo UPI'})[value] ?? 'Unknown';
 const kitchen = desk => desk.kitchens.find(item => item.id === desk.kitchenId)?.name;
 function Status({ status }) {
   const tone = ['RETURNED','FAILED'].includes(status) ? 'red' : ['CONFIRMED','OFFSET_ONLY'].includes(status) ? 'green'
@@ -48,27 +49,30 @@ function Reason({ payout }) {
 }
 function Evidence({ payout }) {
   return <label>Evidence reference<input name="evidenceId" required maxLength={payout ? 120 : 80}
-    pattern={payout ? payoutPattern : referencePattern} placeholder="Unique simulated receipt ID"/></label>;
+    pattern={payout ? payoutPattern : referencePattern} placeholder="Unique receipt ID"/></label>;
 }
 
 function Destination({ desk, ...props }) {
   const [bank, setBank] = useState(true);
+  const hosted = useHosted();
+  const bankMethod = hosted ? 'BANK' : 'DEMO_BANK';
+  const upiMethod = hosted ? 'UPI' : 'DEMO_UPI';
   const old = desk.preview.destination;
-  return <FinanceAction {...props} prompt="Preview destination" confirmLabel="Verify demo destination"
+  return <FinanceAction {...props} prompt="Preview destination" confirmLabel="Verify destination"
     prepare={form => ({ resource:'PAYOUT', action:'DESTINATION', version:old?.revision ?? 0,
-      method:form.method, masked:bank ? '•••• ' + form.lastFour : '***@demo', reason:form.reason.trim().replaceAll('\n',' ') })}
+      method:form.method, masked:bank ? '•••• ' + form.lastFour : hosted ? '***@' + form.handle : '***@demo', reason:form.reason.trim().replaceAll('\n',' ') })}
     form={<>
-      <label>Simulated method<select name="method" value={bank ? 'DEMO_BANK' : 'DEMO_UPI'} onChange={event => setBank(event.target.value === 'DEMO_BANK')}>
-        <option value="DEMO_BANK">Demo bank</option><option value="DEMO_UPI">Demo UPI</option>
+      <label>Payout method<select name="method" value={bank ? bankMethod : upiMethod} onChange={event => setBank(event.target.value === bankMethod)}>
+        <option value={bankMethod}>{method(bankMethod)}</option><option value={upiMethod}>{method(upiMethod)}</option>
       </select></label>
-      {bank ? <label>Demo suffix<input name="lastFour" pattern="[0-9]{4}" maxLength={4} inputMode="numeric" placeholder="1234" required/></label>
-        : <p>Demo handle · ***@demo</p>}
+      {bank ? <label>Last four digits<input name="lastFour" pattern="[0-9]{4}" maxLength={4} inputMode="numeric" placeholder="1234" required/></label>
+        : hosted ? <label>UPI provider suffix after @<input name="handle" pattern="[A-Za-z0-9]{2,20}" maxLength={20} required/></label> : <p>Demo handle · ***@demo</p>}
       <Reason payout/>
     </>}
     details={row => <><p>{kitchen(desk)}</p><p>{old?.masked || 'Unset'} → {method(row.method)} · {row.masked}</p>
-      <p>{row.reason}</p><p>This updates the simulated destination revision. Recheck any existing drafts.</p></>}>
-    <h4>Verify a simulated destination</h4>
-    <p>Use invented digits only. Never enter real bank or UPI details.</p>
+      <p>{row.reason}</p><p>This updates the destination revision. Recheck any existing drafts.</p></>}>
+    <h4>Verify a payout destination</h4>
+    <p>{hosted ? 'Use only masked details from the verified provider record.' : 'Use invented digits only. Never enter real bank or UPI details.'}</p>
   </FinanceAction>;
 }
 
@@ -176,15 +180,17 @@ function Transition({ action, payout, row, desk, ...props }) {
   const evidence = requiresEvidence(payout,action);
   const reason = needsReason(payout,action);
   const amount = payout ? row.totalPaise : row.amountPaise;
+  const submission = useHosted() && payout && action === 'SUBMIT' && amount > 0;
   const label = action === 'SUBMIT' && !amount ? 'Apply offsets' : action === 'SUBMIT' && row.status === 'FAILED'
     ? 'Retry failed refund' : actionNames[action];
   const explanation = action === 'SUBMIT' && !amount
     ? 'Settle the eligible balance using only offsets. No transfer will be created.' : hints[action];
   const transfer = referenceFor(row);
   return <FinanceAction {...props} prompt="Preview action" confirmLabel={label}
-    invalid="Verify the exact amount, reference and event time against the simulated record."
+    invalid="Verify the exact amount, reference and event time against the provider record."
     prepare={form => {
       const fields = {resource:payout ? 'PAYOUT' : 'REFUND', action, id:row.id,version:row.version};
+      if (submission) fields.reference = form.reference.trim();
       if (reason) fields.reason = payout ? form.reason.trim().replaceAll('\n',' ') : form.reason;
       if (evidence) {
         if (toPaise(form.amount) !== amount) return null;
@@ -200,6 +206,7 @@ function Transition({ action, payout, row, desk, ...props }) {
       return fields;
     }}
     form={<>
+      {submission && <label>Provider transfer reference<input name="reference" pattern={payoutPattern} maxLength={120} required/></label>}
       {evidence && <>
         {action === 'RETURN' && <label>New return reference<input name="reference" pattern={payoutPattern} maxLength={120} required/></label>}
         <label>Amount on evidence (₹)<input name="amount" inputMode="decimal" maxLength={16} placeholder="Exact amount" required/></label>
@@ -211,7 +218,7 @@ function Transition({ action, payout, row, desk, ...props }) {
     </>}
     details={fields => <><strong>{kitchen(desk)} · {money(amount)}</strong><p>{row.id}</p>
       <p>{explanation}</p><Pairs rows={[
-        ['Destination',row.destination?.masked], ['Order',row.orderId], ['Original reference',transfer],
+        ['Destination',row.destination?.masked], ['Order',row.orderId], ['Original reference',submission ? fields.reference : transfer],
         ['Return reference',action === 'RETURN' ? fields.reference : null], ['Evidence',fields.evidenceId],
         ['Event time (UTC)',fields.occurredAt], ['Reason',fields.reason],
       ]}/></>}>
@@ -301,7 +308,7 @@ function Detail({ row, desk, payout, openOrder, orderAccess, openBankMatch, save
     </div>
     <h2>{money(payout ? row.totalPaise : row.amountPaise)}</h2>
     <p className="desk-id">{row.id}</p>
-    {row.status === 'UNKNOWN' && <p className="finance-note">Check the existing attempt with the simulated provider. A new submission is blocked.</p>}
+    {row.status === 'UNKNOWN' && <p className="finance-note">Check the existing attempt with the provider. A new submission is blocked.</p>}
     {row.status === 'FAILED' && <p className="finance-note">{payout
       ? 'This batch released its reservations. Check the destination and current eligibility before preparing a replacement.'
       : 'Check the failed attempt before retrying. The reserved amount remains unavailable until retry or void.'}</p>}
@@ -411,7 +418,7 @@ export function Settlements({ data, busy, request, clear, orderAccess, ...links 
       show(response.data);
       focus(writing && fields.action !== 'DESTINATION' ? saved : null);
       if (writing) {
-        note('Recorded in the local simulator.');
+        note('Settlement updated.');
         requestAnimationFrame(() => result.current?.focus());
       }
       return {id:saved};
@@ -425,7 +432,7 @@ export function Settlements({ data, busy, request, clear, orderAccess, ...links 
   return <div className="desk finance settlements" aria-busy={working}>
     <section className="finance-toolbar">
       <div className="finance-heading">
-        <div><p className="finance-eyebrow">Local simulation · No money moves</p>
+        <div><p className="finance-eyebrow"><FinanceMode/></p>
           <h2>{desk?.kitchenId ? kitchen(desk) : 'Kitchen settlements'}</h2>
           {desk?.now && <small>Updated {date(desk.now)}</small>}
         </div>

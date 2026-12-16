@@ -15,6 +15,10 @@ import { Operations } from './operations';
 import { Controls } from './controls';
 import { Queue } from './reviews';
 import { Staff } from './staff';
+import { canViewFleet } from '../../lib/fleet.mjs';
+import { Fleet } from './fleet';
+import { canMonitor } from '../../lib/monitoring.mjs';
+import { Monitoring } from './monitoring';
 
 const operationPages = ['overview', 'tasks', 'search'];
 const pages = {
@@ -22,6 +26,8 @@ const pages = {
   tasks: { title: 'My tasks', path: 'M9 5H5v16h14V5h-4M9 3h6v4H9zM8 13l3 3 5-6' },
   search: { title: 'Search', path: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6' },
   orders: { title: 'Orders', path: 'M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6M9 12h6' },
+  monitoring: { title: 'Monitoring', path: 'M3 4h18v14H3zM4 13h4l2-5 3 8 2-4h5M9 22h6' },
+  fleet: { title: 'Fleet', path: 'M3 17h3m12 0h3v-4l-3-4h-5V5H3zM6 17a2 2 0 1 0 4 0M14 17a2 2 0 1 0 4 0' },
   pricing: { title: 'Pricing', path: 'M3 3h9l9 9-9 9-9-9zM8 8h.1M9 10l1-1' },
   setup: { title: 'Setup services', path: 'M3 7h18v13H3zM8 7V4h8v3M3 12h18M10 12v2h4v-2' },
   settlements: { title: 'Settlements', path: 'M3 8h18M4 8l8-5 8 5m-14 3v6m6-6v6m6-6v6M3 20h18' },
@@ -56,7 +62,7 @@ async function request(view, body, signal) {
     if (response.ok) return { data };
     return { error: data.error, status: response.status };
   } catch {
-    return { error: 'Could not reach the local service. Check the connection and retry.' };
+    return { error: 'Could not reach the service. Check the connection and retry.' };
   }
 }
 
@@ -88,7 +94,7 @@ function Login({ signedIn, message }) {
   return <div className="access">
     <div><Brand/>
       <section>
-        <span className="env">Local workspace</span>
+        <span className="env">Staff workspace</span>
         <h1>{challenge ? 'Verify your identity' : activate ? 'Activate invitation' : 'Staff sign in'}</h1>
         <p>{challenge ? 'Enter a fresh six-digit code from your authenticator app.' : activate
           ? 'Use the single-use invitation code from your administrator.' : 'Use your Qavoo employee account to continue.'}</p>
@@ -175,6 +181,8 @@ function accessible(session) {
     ...(['applications.read','kitchens.read','locations.read'].some(has) ? ['reviews'] : []),
     ...(has('kitchens.read') ? ['controls'] : []),
     ...(canViewOrders(session.grants) ? ['orders'] : []),
+    ...(canMonitor(session.grants) ? ['monitoring'] : []),
+    ...(canViewFleet(session.grants) ? ['fleet'] : []),
     ...(canViewFinance(session.grants) ? ['finance','settlements'] : []),
     ...(canPublishView(session.grants) ? ['publishing'] : []),
     ...(has('pricing.read') ? ['pricing'] : []),
@@ -196,6 +204,7 @@ export function Dashboard() {
   const [error, setError] = useState('');
   const [compact, collapse] = useState(false);
   const sequence = useRef(0);
+  const monitorTitle = useRef(null);
   const [review, setReview] = useState(null);
 
   function openReview(kind, id) {
@@ -285,6 +294,9 @@ export function Dashboard() {
   }
 
   useEffect(() => { load('', true); return () => { sequence.current++; }; }, []);
+  useEffect(() => {
+    if (page === 'monitoring' && data && !busy) monitorTitle.current?.focus();
+  },[page,data,busy]);
 
   // Recheck visible records when a tab regains focus or a temporary assignment expires.
   useEffect(() => {
@@ -327,7 +339,7 @@ export function Dashboard() {
     </aside>
     <div className="work-panel">
       <div className="admin-bar">
-        <span className="env">Local workspace</span>
+        <span className="env">Staff workspace</span>
         <span className="session-id">{employee.email}
           {session.session && <small>{session.session.activeCount} active {session.session.activeCount === 1 ? 'session' : 'sessions'} · This session ends at {new Date(session.session.expiresAt).toLocaleTimeString('en-IN', {timeZone:'Asia/Kolkata',hour:'numeric',minute:'2-digit'})} IST</small>}
         </span>
@@ -338,8 +350,9 @@ export function Dashboard() {
         }}>Sign out</button>
       </div>
       <div className="work-body" aria-busy={busy}>
-        <div className="review-row"><h1>{title}</h1>
-          {!['finance','settlements','setup','pricing','publishing'].includes(page) && <button className="reload" disabled={busy} onClick={() => {setNotice(''); load(page);}}>
+        <div className="review-row"><h1 ref={page === 'monitoring' ? monitorTitle : null}
+          tabIndex={page === 'monitoring' ? -1 : undefined}>{title}</h1>
+          {!['finance','settlements','setup','pricing','publishing','fleet','monitoring'].includes(page) && <button className="reload" disabled={busy} onClick={() => {setNotice(''); load(page);}}>
             <Icon path="M20 6v5h-5M20 11a8 8 0 1 0-1 6"/>{busy ? 'Updating…' : 'Refresh'}
           </button>}
         </div>
@@ -349,6 +362,8 @@ export function Dashboard() {
         {data && (operationPages.includes(page) ? <Operations key={employee.id + page} data={data} page={page}
           busy={busy} save={save} employee={employee} permissions={permissions} searchPhone={searchPhone} openReview={openReview} orderAccess={orderAccess}/>
           : page === 'orders' ? <Orders key={employee.id} {...{ data, busy, request, clear, openSupport, target:review }}/>
+          : page === 'monitoring' ? <Monitoring key={employee.id} {...{data,busy,request,clear}}/>
+          : page === 'fleet' ? <Fleet key={employee.id} {...{ data, busy, request, clear, openOrder, orderAccess }}/>
           : ['setup','pricing'].includes(page) ? <Commercial key={page + employee.id} type={page} {...{ data, busy, request, clear }}/>
           : page === 'settlements' ? <Settlements key={employee.id} {...{ data, busy, request, clear, openOrder, orderAccess, openBankMatch }}/>
           : page === 'finance' ? <Finance key={employee.id} target={review} {...{ data, busy, request, clear, openOrder, orderAccess }}/>

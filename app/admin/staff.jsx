@@ -7,6 +7,7 @@ const scopes = [
   ['GLOBAL', 'All operations'],
   ['DEPARTMENT', 'One department'],
   ['KITCHEN', 'One kitchen'],
+  ['ZONE', 'One rider zone'],
 ];
 
 const staffStates = {
@@ -62,8 +63,9 @@ function localDate(value) {
   return date.toISOString().slice(0, 16);
 }
 
-function scopeLabel(scope, departments, kitchens) {
+function scopeLabel(scope, departments, kitchens, zones) {
   if (scope.type === 'GLOBAL') return 'All operations';
+  if (scope.type === 'ZONE') return zones.find(zone => zone.id === scope.id)?.name ?? 'Zone ' + scope.id;
   const list = scope.type === 'DEPARTMENT' ? departments : kitchens;
   const record = list.find(entry => (entry.id ?? entry.kitchenId) === scope.id);
   return record?.name ?? (scope.type === 'KITCHEN' ? 'Kitchen ' : 'Department ') + scope.id;
@@ -89,7 +91,7 @@ function FieldActions({ children }) {
   return <div className="staff-actions">{children}</div>;
 }
 
-function AccessEditor({ initial, roles, departments, kitchens }) {
+function AccessEditor({ initial, roles, departments, kitchens, zones }) {
   const hint = useId();
   const nextRow = useRef(initial.length);
   const [rows, setRows] = useState(() => initial.map((grant, row) => ({ ...grant, row })));
@@ -151,7 +153,15 @@ function AccessEditor({ initial, roles, departments, kitchens }) {
               )}
             </label>
           )}
-          {!['DEPARTMENT', 'KITCHEN'].includes(grant.scope.type) && <input type="hidden" name="scopeId" value="" />}
+          {grant.scope.type === 'ZONE' && <label>
+            {zones.length ? 'Rider zone' : 'Rider zone ID'}
+            {zones.length ? <select name="scopeId" required value={grant.scope.id ?? ''}
+              onChange={event => change(grant.row,{scope:{...grant.scope,id:event.target.value}})}>
+              <option value="">Select a zone</option>{zones.map(zone => <option key={zone.id} value={zone.id}>{zone.name}</option>)}
+            </select> : <input name="scopeId" required maxLength={100} value={grant.scope.id ?? ''}
+              onChange={event => change(grant.row,{scope:{...grant.scope,id:event.target.value}})}/>}
+          </label>}
+          {!['DEPARTMENT', 'KITCHEN','ZONE'].includes(grant.scope.type) && <input type="hidden" name="scopeId" value="" />}
           <label>
             Expires (optional)
             <input name="expiresAt" type="datetime-local" aria-describedby={hint} defaultValue={localDate(grant.expiresAt)} />
@@ -182,7 +192,7 @@ function readGrants(form) {
   });
 }
 
-function AccessForm({ employee, roles, departments, kitchens, busy, save, cancel }) {
+function AccessForm({ employee, roles, departments, kitchens, zones, busy, save, cancel }) {
   const invite = !employee;
 
   function submit(event) {
@@ -218,7 +228,7 @@ function AccessForm({ employee, roles, departments, kitchens, busy, save, cancel
             {departments.map(department => <option key={department.id} value={department.id}>{department.name}</option>)}
           </select>
         </label>
-        <AccessEditor initial={employee?.grants ?? []} roles={roles} departments={departments} kitchens={kitchens} />
+        <AccessEditor initial={employee?.grants ?? []} {...{roles,departments,kitchens,zones}} />
         <FieldActions>
           <button type="submit" className="primary">{busy ? 'Saving…' : invite ? 'Create invitation' : 'Save access'}</button>
           <button type="button" onClick={cancel}>Cancel</button>
@@ -261,7 +271,7 @@ function InviteReceipt({ receipt, close }) {
   );
 }
 
-function AccessSummary({ employee, departments, roles, kitchens }) {
+function AccessSummary({ employee, departments, roles, kitchens, zones }) {
   const department = departments.find(item => item.id === employee.departmentId);
   return (
     <>
@@ -277,7 +287,7 @@ function AccessSummary({ employee, departments, roles, kitchens }) {
               <li key={index}>
                 <div>
                   <strong>{roles.find(role => role.id === grant.roleId)?.name ?? grant.roleId}</strong>
-                  <p>{scopeLabel(grant.scope, departments, kitchens)}</p>
+                  <p>{scopeLabel(grant.scope, departments, kitchens, zones)}</p>
                 </div>
                 <small>{!grant.expiresAt ? 'No expiry' : (
                   <time dateTime={grant.expiresAt}>
@@ -325,7 +335,7 @@ function EmployeeTools({ employee, busy, action, confirm, choose }) {
   );
 }
 
-function StaffDirectory({ employees, departments, roles, kitchens, session, busy, save }) {
+function StaffDirectory({ employees, departments, roles, kitchens, zones, session, busy, save }) {
   const [selectedId, select] = useState('');
   const [query, search] = useState('');
   const [status, filter] = useState('');
@@ -413,16 +423,16 @@ function StaffDirectory({ employees, departments, roles, kitchens, session, busy
           {mode === 'invite' ? (
             <>
               <SectionTitle title="Invite staff" description="Create a single-use invitation for the person who will sign in." />
-              <AccessForm key="invite" roles={roles} departments={departments} kitchens={kitchens} busy={busy} save={saveAccess} cancel={() => setMode('')} />
+              <AccessForm key="invite" {...{roles,departments,kitchens,zones,busy}} save={saveAccess} cancel={() => setMode('')} />
             </>
           ) : selected ? (
             <>
               <SectionTitle title={selected.name} description={selected.email}><Badge status={selected.status} /></SectionTitle>
               {mode === 'edit' ? (
-                <AccessForm key={selected.id} employee={selected} roles={roles} departments={departments} kitchens={kitchens} busy={busy} save={saveAccess} cancel={() => setMode('')} />
+                <AccessForm key={selected.id} employee={selected} {...{roles,departments,kitchens,zones,busy}} save={saveAccess} cancel={() => setMode('')} />
               ) : (
                 <>
-                  <AccessSummary employee={selected} roles={roles} departments={departments} kitchens={kitchens} />
+                  <AccessSummary employee={selected} {...{roles,departments,kitchens,zones}} />
                   <FieldActions><button type="button" disabled={busy} onClick={() => open(selected.id, 'edit')}>Edit access</button></FieldActions>
                   <EmployeeTools employee={selected} busy={busy} action={action} choose={choose} confirm={confirmAction} />
                 </>
@@ -580,10 +590,10 @@ export function Staff({ data, page, session, busy, save }) {
   if (!isGlobalOwner(session)) {
     return <p className="staff-empty">Only a global Owner can manage staff, roles and departments.</p>;
   }
-  const { employees = [], departments = [], roles = [], assignablePermissions = [], kitchens = [] } = data ?? {};
+  const { employees = [], departments = [], roles = [], assignablePermissions = [], kitchens = [], zones = [] } = data ?? {};
   return page === 'roles' ? (
     <RolesDirectory roles={roles} departments={departments} assignablePermissions={assignablePermissions} busy={busy} save={save} />
   ) : (
-    <StaffDirectory employees={employees} departments={departments} roles={roles} kitchens={kitchens} session={session} busy={busy} save={save} />
+    <StaffDirectory {...{employees,departments,roles,kitchens,zones,session,busy,save}} />
   );
 }

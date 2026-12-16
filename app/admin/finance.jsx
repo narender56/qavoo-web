@@ -1,3 +1,4 @@
+import { FinanceMode } from './environment';
 import { useEffect, useId, useRef, useState } from 'react';
 import { downloadFinance } from '../../lib/finance-export.mjs';
 import { financeDay, financeMoney, financeRange, moveFinancePeriod, periods, toPaise, validFinanceDay } from '../../lib/finance.mjs';
@@ -21,7 +22,7 @@ const expenseActions = {
   APPROVE: ['Approve expense', 'Recognise this expense in the current reporting period. Approval does not record payment.'],
   REJECT: ['Reject expense', 'Record why this expense cannot be approved. No payment is recorded.'],
   REVERSE: ['Reverse expense', 'Reverse this unpaid expense with a new journal entry. The original approval stays in the history.'],
-  PAY: ['Record simulated payment', 'Record a simulated payment reference. This does not transfer money or mark it reconciled.'],
+  PAY: ['Record payment', 'Record a payment reference. This does not transfer money or mark it reconciled.'],
 };
 const referencePattern = '[A-Za-z0-9](?:[A-Za-z0-9._]|/|-){0,79}';
 const actionLabel = (label, blocked) => blocked ? 'Updating…' : label;
@@ -89,7 +90,7 @@ function FinanceToolbar({ report, filters, busy, load, onExport, canExport }) {
   return <section className="finance-toolbar" aria-label="Report filters">
     <div className="finance-heading">
       <div><p className="finance-eyebrow">{report.scope}</p><h2>{financeRange(report)}</h2>
-        <p>Indian rupees · Local simulation · Updated {date(report.now)}</p>
+        <p>Indian rupees · <FinanceMode/> · Updated {date(report.now)}</p>
       </div>
       <div className="desk-actions">
         {canExport && <>
@@ -308,7 +309,7 @@ function Expenses({ report, busy, save, onMatch }) {
           prompt="Preview change" confirmLabel={expenseActions[action][0]}
           prepare={form => ({ ...form, action, id:row.id })}
           form={['REJECT','REVERSE'].includes(action) ? <label>Reason<textarea name="reason" minLength={5} maxLength={240} required/></label> :
-            action === 'PAY' ? <label>Simulated payment reference<input name="reference" pattern={referencePattern} maxLength={80} required/></label> : null}
+            action === 'PAY' ? <label>Payment reference<input name="reference" pattern={referencePattern} maxLength={80} required/></label> : null}
           details={form => <><p>Expense {row.id} · <Currency value={row.amount}/></p><p>{expenseActions[action][1]}</p>
             {form.reason && <p>{form.reason}</p>}{form.reference && <p>{form.reference}</p>}</>}>
           <h4>{expenseActions[action][0]}</h4><p>{expenseActions[action][1]}</p>
@@ -331,7 +332,7 @@ function Reconciliation({ report, busy, save, highlighted }) {
   return <>
     <section className="finance-panel">
       <div className="finance-heading">
-        <div><h3>Unmatched movements</h3><p>Current queue across all dates. Enter the amount and direction from the simulated bank record to match it.</p></div>
+        <div><h3>Unmatched movements</h3><p>Current queue across all dates. Enter the amount and direction from the bank record to match it.</p></div>
         <Tag tone={report.unmatched.length ? 'amber' : 'green'}>{report.unmatched.length} unmatched</Tag>
       </div>
       <div className="finance-records">

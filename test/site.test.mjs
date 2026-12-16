@@ -22,6 +22,7 @@ const staffToken = randomBytes(32).toString('hex');
 let active = false;
 const applicationId = randomUUID();
 const caseToken = randomBytes(32).toString('hex');
+const riderToken = randomBytes(32).toString('hex');
 const requests = [];
 const contactId = randomUUID();
 let staffScope = 'GLOBAL';
@@ -48,6 +49,14 @@ const api = createBackend(async (req, res) => {
     res.end(JSON.stringify({ id:contactId, status:'RECEIVED' }));
   } else if (req.url === '/partner/applications') {
     res.end(JSON.stringify({ id: applicationId, status: 'PENDING' }));
+  } else if (req.url === '/rider/auth') {
+    res.end(JSON.stringify({token:riderToken,rider:{id:'rider-test'}}));
+  } else if (req.url === '/rider/jobs') {
+    if (req.headers.authorization !== 'Bearer ' + riderToken) res.statusCode = 401;
+    res.end(JSON.stringify(req.method === 'GET' ? {rider:{id:'rider-test'},jobs:[],payouts:[],token:riderToken} : {saved:true}));
+  } else if (req.url === '/rider/applications') {
+    res.end(JSON.stringify(req.method === 'GET' ? {zones:[{id:'test-hyd',name:'Hyderabad',internalKey:'private'}]} :
+      {id:applicationId,status:'PENDING',internalKey:'private'}));
   } else if (req.url === '/partner/applicant') {
     const { action, code } = JSON.parse(payload);
     if (action === 'SEND_CODE') res.end(JSON.stringify({ challengeToken: 'challenge' }));
@@ -567,6 +576,24 @@ test('protects review records and verifies decisions before proxying to the part
   assert.match(setCookie, /Path=\/admin/i);
   assert.ok(!setCookie.includes(token) && !setCookie.includes(password));
   const cookie = setCookie.split(';')[0];
+  assert.equal((await fetch(origin + '/admin/api?view=monitoring')).status,401);
+  const monitoring = await fetch(origin + '/admin/api?view=monitoring',{headers:{Cookie:cookie}});
+  assert.equal(monitoring.status,200);
+  assert.match(monitoring.headers.get('cache-control'),/no-store/);
+  assert.deepEqual(requests.at(-1),{path:'/admin/operations/monitoring',auth:'Bearer ' + staffToken,body:''});
+  const intake = {action:'PAUSE',reason:'Simulated intake outage drill.',version:0,requestId:randomUUID()};
+  assert.equal((await admin({type:'intake',...intake},'',origin)).status,401);
+  assert.equal((await admin({type:'intake',...intake},cookie,'https://other.invalid')).status,403);
+  assert.equal((await admin({type:'intake',...intake,version:-1},cookie)).status,400);
+  assert.equal((await admin({type:'intake',...intake,scope:'forged',database:'ignored'},cookie)).status,200);
+  assert.deepEqual(requests.at(-1),{path:'/admin/operations/intake',auth:'Bearer ' + staffToken,body:intake});
+  const fleet = await fetch(origin + '/admin/api?view=fleet',{headers:{Cookie:cookie}});
+  assert.equal(fleet.status,200);
+  assert.deepEqual(requests.at(-1),{path:'/admin/fleet',auth:'Bearer ' + staffToken,body:''});
+  const fleetAction = {action:'ASSIGN',id:'order-01',version:7,requestId:randomUUID(),riderId:'rider-test'};
+  assert.equal((await admin({type:'fleet',...fleetAction},cookie,'https://other.invalid')).status,403);
+  assert.equal((await admin({type:'fleet',...fleetAction,actorId:'attempted override'},cookie)).status,200);
+  assert.deepEqual(requests.at(-1),{path:'/admin/fleet',auth:'Bearer ' + staffToken,body:fleetAction});
   assert.equal((await admin(approval, cookie, 'https://other.invalid')).status, 403);
   const count = requests.length;
   for (const invalid of [
@@ -726,6 +753,34 @@ test('protects review records and verifies decisions before proxying to the part
   assert.deepEqual(requests.at(-1), { path: '/admin/auth/activate/start', auth: undefined, body: {inviteToken:'invite', password} });
   assert.equal((await fetch(origin + '/admin/api?view=bootstrap', {headers:{Cookie:cookie}})).status, 400);
   assert.equal(requests.some(entry => entry.auth === 'Bearer ' + token), false);
+});
+
+test('rider uses a separate HttpOnly session and local scoped requests', async () => {
+  const page = await fetch(origin + '/rider');
+  assert.match(await page.text(), /Checking rider access/);
+  const route = origin + '/rider/api';
+  assert.equal((await fetch(route)).status,401);
+  const list = await (await fetch(route + '?view=zones')).json();
+  assert.deepEqual(list,{zones:[{id:'test-hyd',name:'Hyderabad'}]});
+  function post(body,cookie = '',source = origin) {
+    return fetch(route,{method:'POST',headers:{Origin:source,'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify(body)});
+  }
+  const signIn = {action:'LOGIN',phone:'+919876500001',password:'Test rider password'};
+  assert.equal((await post(signIn,'','https://example.invalid')).status,403);
+  const signedIn = await post(signIn);
+  assert.equal(signedIn.status,200);
+  const cookie = signedIn.headers.get('set-cookie');
+  assert.match(cookie,/HttpOnly/i);
+  assert.match(cookie,/SameSite=Strict/i);
+  assert.match(cookie,/Path=\/rider\/api/i);
+  assert.deepEqual(await signedIn.json(),{signedIn:true});
+  const session = cookie.split(';')[0];
+  const desk = await fetch(route,{headers:{Cookie:session}});
+  assert.deepEqual(await desk.json(),{rider:{id:'rider-test'},jobs:[],payouts:[]});
+  assert.equal(await (await fetch(origin + '/admin/api?view=fleet',{headers:{Cookie:session}})).status,401);
+  assert.equal((await post({action:'DELIVER',id:'order-01',version:1,requestId:randomUUID(),code:'1'},session)).status,400);
+  assert.equal((await post({action:'LOGOUT'},session)).status,200);
+  assert.deepEqual(requests.at(-1),{path:'/rider/jobs',auth:'Bearer ' + riderToken,body:{action:'LOGOUT'}});
 });
 
 test('private tracking requires a case-specific grant and keeps evidence, identity and contact fields private', async () => {

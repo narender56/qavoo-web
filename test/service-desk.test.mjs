@@ -37,6 +37,15 @@ test('support actions are separated from financial actions and require valid SLA
   assert.equal(deadline({...row,firstRespondedAt:row.firstResponseDueAt},now),'Responded');
 });
 
+test('delivery review carries exact versions and a reason and drops attempts to mutate the order or payment', () => {
+  const command = {id:'linked-case',version:3,dispatchVersion:4,action:'REVIEW_DISPATCH',decision:'APPROVE_RETURN',
+    reason:'Reviewed the kitchen incident.'};
+  assert.deepEqual(supportBody({...command,orderId:'forged',amountPaise:1000,deliveryStatus:'DELIVERED',code:'123456'}),command);
+  assert.equal(supportBody({...command,decision:'RETRY'}).decision,'RETRY');
+  for (const change of [{dispatchVersion:undefined},{version:-1},{dispatchVersion:1.5},{reason:'no'},{decision:'DELIVERED'},
+    {decision:'REFUND'},{decision:'toString'},{id:'../order'}]) assert.equal(supportBody({...command,...change}),null);
+});
+
 test('outbox protects contact data across retries and excludes kitchen applications', () => {
   const store = openSubmissions(':memory:');
   try {

@@ -54,3 +54,10 @@ test('setup actions require a version, scoped reference and exact evidence for p
   assert.equal(setupBody({...renewal,result:'PAID'}),null);
   assert.equal(setupBody({action:'DESK',kitchenId:'x?another=y'}),null);
 });
+
+test('hosted setup refunds pass exact positive amounts and provider references', () => {
+  const request = {requestId, action:'START_REFUND', id:'work', kitchenId:'kitchen',version:2,reference:'refund-444', amountPaise:49900};
+  assert.deepEqual(setupBody(request,true),request);
+  assert.equal(setupBody({...request,reference:undefined},true),null);
+  assert.equal(setupBody({...request,amountPaise:0},true),null);
+});

@@ -131,7 +131,7 @@ export function Tracker() {
   const fields = draft?.fields || record?.fields;
   const alert = error && <p className="form-errors" role="alert">{error}</p>;
   if (!record) return <form className="form-card" method="post" onSubmit={submit} autoComplete="off">
-    <p className="application-note">Local testing only. Use the configured test number and code. No SMS is sent.</p>
+    <p className="application-note">Use the mobile number from your application to get a verification code.</p>
     {challenge ? <>
       <h2>Verify your number</h2>
       <p>Enter the six-digit code for your registered mobile number. It expires in five minutes.</p>

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { caseStates, priorities, nextStates, deadline } from '../../lib/service-desk.mjs';
 import { Confirm, usePreviewButton, Split, Tabs, Tag, date, money, text } from './desk';
+import { dispatchDecisions, dispatchIssues, dispatchStates, pendingDispatch } from '../../lib/admin-dispatch.mjs';
 
 const resolved = row => ['RESOLVED','CLOSED'].includes(row.status);
 const late = (row, now) => !resolved(row) && !row.firstRespondedAt && Date.parse(row.firstResponseDueAt) < now;
@@ -66,7 +67,8 @@ function CaseActions({ row, busy, save }) {
     {mode === 'UPDATE' && <div className="desk-fields">
       <label>Status<select value={status} onChange={event => setStatus(event.target.value)}>
         <option value="">Keep {caseStates[row.status]}</option>
-        {nextStates(row.status).map(key => <option value={key} key={key}>{key === 'OPEN' && resolved(row) ? 'Reopen' : caseStates[key]}</option>)}
+        {nextStates(row.status).filter(key => !pendingDispatch(row.dispatch?.state) || !['RESOLVED','CLOSED'].includes(key))
+          .map(key => <option value={key} key={key}>{key === 'OPEN' && resolved(row) ? 'Reopen' : caseStates[key]}</option>)}
       </select></label>
       <label>Priority<select value={priority} onChange={event => setPriority(event.target.value)}>
         <option value="">Keep {priorities[row.priority]}</option>
@@ -88,6 +90,39 @@ function CaseActions({ row, busy, save }) {
       }}>Cancel</button>
     </div>
   </form>;
+}
+
+function DispatchReview({ row, busy, save }) {
+  const [decision, choose] = useState('');
+  const [reason, write] = useState('');
+  const [preview, show] = useState(null);
+  const previewButton = usePreviewButton(preview);
+  const dispatch = row.dispatch;
+  const decisions = dispatch.canApproveReturn ? dispatchDecisions : {RETRY:dispatchDecisions.RETRY};
+  return <section className="desk-ticket">
+    <div className="desk-line"><h3>Delivery exception</h3><Tag tone="amber">{dispatchStates[dispatch.state]}</Tag></div>
+    {dispatch.issue && <p>{dispatchIssues[dispatch.issue]}</p>}
+    {dispatch.updatedAt && <p>Updated {date(dispatch.updatedAt)}</p>}
+    {dispatch.state==='REVIEW' && !dispatch.canApproveReturn && <p>Still at the kitchen. Retry or reassign before dispatch.</p>}
+    {dispatch.canReview && <>
+      <form className="desk-editor" hidden={!!preview} onSubmit={event => {
+        event.preventDefault();
+        show({type:'support',action:'REVIEW_DISPATCH',id:row.id,version:row.version,
+          dispatchVersion:dispatch.version,decision,reason:reason.trim()});
+      }}>
+        <label>Support decision<select required value={decision} onChange={event => choose(event.target.value)}>
+          <option value="">Choose a decision</option>{options(decisions)}
+        </select></label>
+        <label>Review reason · Staff only<textarea rows={3} minLength={10} maxLength={300} required
+          value={reason} onChange={event => write(event.target.value)}/></label>
+        <button ref={previewButton} className="primary" disabled={busy || !decision || reason.trim().length<10}>Preview decision</button>
+      </form>
+      {preview && <Confirm label="Save decision" busy={busy} onCancel={() => show(null)} onSave={() => save(preview)}
+        summary={dispatchDecisions[preview.decision]} blocked={preview.version!==row.version || preview.dispatchVersion!==dispatch.version}>
+        <p>{preview.reason}</p><p>The kitchen records the outcome in Partner. Payment and settlement decisions stay in their own review.</p>
+      </Confirm>}
+    </>}
+  </section>;
 }
 
 function Case({ row, now, busy, save, openOrder, orderAccess }) {
@@ -117,6 +152,7 @@ function Case({ row, now, busy, save, openOrder, orderAccess }) {
         {item.refundPaise != null && <p>Refunded · {money(item.refundPaise)}</p>}
       </div>)}
     </details>}
+    {row.dispatch && <DispatchReview key={row.id + ':' + row.dispatch.version} {...{ row,busy,save }}/>}
     <CaseActions {...{ row, busy, save }}/>
     <h3>Conversation & activity</h3>
     <ol className="desk-events">{row.events.slice().reverse().map((event,index) =>

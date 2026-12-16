@@ -2,7 +2,7 @@ import { useState } from 'react';
 import './controls.css';
 
 const decisions = {
-  VERIFY_PAYOUT: ['Verify payout method', 'Mark the demo destination verified. This does not transfer money or open the kitchen.'],
+  VERIFY_PAYOUT: ['Verify payout method', 'Mark the masked destination verified. This does not transfer money or open the kitchen.'],
   REJECT_PAYOUT: ['Reject payout method', 'The partner will see the reason and must resubmit the payout setup.'],
   BAN: ['Ban kitchen', 'End Partner access and stop new orders indefinitely. Outstanding paid orders must be resolved first. Payouts stay separate.'],
   UNBAN: ['Lift ban', 'Lift the ban only. Existing suspensions and payout holds remain. Orders stay paused.'],
@@ -61,7 +61,7 @@ function Setup({ row, save, busy }) {
     </dl>
     <section>
       <h3>Payout verification</h3>
-      <p>{payoutLabels[row.payoutStatus]}{row.payoutMethod && (row.payoutMethod === 'DEMO_BANK' ? ' · Demo bank' : ' · Demo UPI')}</p>
+      <p>{payoutLabels[row.payoutStatus]}{row.payoutMethod && (({DEMO_BANK:' · Demo bank',DEMO_UPI:' · Demo UPI',BANK:' · Bank',UPI:' · UPI'})[row.payoutMethod])}</p>
       {row.payoutReason && <p>{row.payoutReason}</p>}
       {row.canVerify && row.payoutStatus === 'PENDING' &&
         <Decision {...{ row, save, busy }} actions={['VERIFY_PAYOUT','REJECT_PAYOUT']}/>}

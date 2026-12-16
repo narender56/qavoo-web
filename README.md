@@ -2,6 +2,16 @@
 
 The promotional website uses the Next.js App Router. It includes the homepage, About and Mission, FAQ, Contact and office information, kitchen partner application, Terms and Conditions, and separate privacy pages for each app and the website.
 
+## Hosted service configuration
+
+Set both `QAVOO_SITE_ORIGIN` and `QAVOO_API_URL` on the server to exact HTTPS origins without a path or trailing slash. The trusted proxy must preserve the external host and protocol. Incorrect origin configuration disables upstream access. Staff and Rider requests are same-origin. Contact and deletion submissions go directly to Support in this mode. Finance staff record verified provider references and masked destinations. A reference alone cannot authorize an actual money transfer.
+
+## Admin monitoring
+
+In the local [Admin dashboard](http://127.0.0.1:4177/admin) open **Monitoring**. Global `monitoring.read` allows viewing service reachability and eight operational queues. Visible pages request a new sample every 12 seconds. A failed refresh keeps the last sample visible and blocks intake changes until recovery.
+
+Global `monitoring.intake` in addition to viewing access enables pause and resume across all kitchens. Enter a reason without customer or payment details, review it and confirm. Check the latest state after a conflict or interrupted request. Existing payment links, paid orders, handoffs, support and refunds continue. Alerts appear in the dashboard only.
+
 ## Run locally
 
 Requires Node.js 22.13 or later. Run these commands from this directory.
@@ -21,11 +31,11 @@ Use the apps checkout’s `node tool/partner_local.mjs` launcher for first-time 
 
 Open [Kitchen reviews](http://127.0.0.1:4177/admin) and activate the one-use invitation with a password and an authenticator app. Sign in with an individual staff account for subsequent reviews. Start a review and record the phone, location, licence and tax checks before approving. Return incomplete cases for information or reject with an applicant-facing explanation and private evidence. Applicants can [track a case](http://127.0.0.1:4177/partner/track) using the reference and the configured test phone and code. A second authorized reviewer must handle an appeal. Use **Kitchen setup** for payout verification, photos, bans and holds. Review moves under **Location changes** and temporary suspensions under **Kitchens**.
 
-The dashboard is loopback-only. A one-hour HTTP-only cookie carries an individual backend session. Sign-out, expiry, employee disablement and session revocation invalidate access. Owner-only access controls include department creation, role configuration, invitations and grant expiry. Scopes cover global, kitchen and department access. No email is sent. Keep the private invitation out of URLs and logs.
+With local configuration the dashboard accepts loopback requests only. A one-hour HTTP-only cookie carries an individual backend session. Sign-out, expiry, employee disablement and session revocation invalidate access. Owner-only access controls include department creation, role configuration, invitations and grant expiry. Scopes cover global, kitchen and department access. No email is sent. Keep the private invitation out of URLs and logs.
 
 ## Hosting notes
 
-Run `npm run build` and `npm start` on a Node.js host with a persistent filesystem. The start script binds to loopback on port 4177. Set `QAVOO_WEBSITE_DB` to a private, persistent filesystem path or use the default `.data/submissions.sqlite`. An HTTPS reverse proxy should preserve the external host so Next.js can validate the origin of form submissions. Contact messages and deletion requests use Server Actions and SQLite. Partner applications require the local API described above.
+Run `npm run build` and `npm start` on a Node.js host with a persistent filesystem. The start script binds to loopback on port 4177. Set `QAVOO_WEBSITE_DB` to a private, persistent filesystem path or use the default `.data/submissions.sqlite`. An HTTPS reverse proxy should preserve the external host so Next.js can validate the origin of form submissions. Local contact messages and deletion requests use Server Actions and SQLite. Partner applications require a configured backend.
 
 ## Before launch
 
@@ -41,7 +51,7 @@ Set `QAVOO_GOOGLE_PLAY_URL` and `QAVOO_APP_STORE_URL` to the public listings for
 
 The public deletion request URL is `https://YOUR-DOMAIN/contact?topic=delete-account` once deployed. Contact Us also links directly to the form. It accepts requests for Qavoo and Qavoo Partner and assigns each request a reference.
 
-New contacts and deletion requests are saved locally and forwarded to the local support service. Website requests start as unverified. A signed-in person who provided the matching registered number and app can claim the receipt in that app. Staff can read the original web message and contact details, which stay private even after a claim. A website submission cannot close or delete an account.
+In local mode, new contacts and deletion requests are saved locally and forwarded to the local support service. Website requests start as unverified. A signed-in person who provided the matching registered number and app can claim the receipt in that app. Staff can read the original web message and contact details, which stay private even after a claim. A website submission cannot close or delete an account.
 
 When the service is offline, the receipt shows a website reference. A global support manager with read access can retry up to ten queued requests at a time from **Support desk**. Reopening the receipt shows the case reference after sync. Older submissions remain in the private website inbox and are not automatically imported.
 

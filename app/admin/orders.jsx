@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { allowedTopics, reportTopics, queues, nextDeadline } from '../../lib/orders.mjs';
 import { Confirm, Tabs, Tag, date, money, text, usePreviewButton } from './desk';
+import { dispatchIssues, dispatchStates } from '../../lib/admin-dispatch.mjs';
 import './orders.css';
 
 const label = value => ({
@@ -8,7 +9,7 @@ const label = value => ({
   READY_FOR_PICKUP:'Ready for pickup', DELIVERY:'Delivery', AWAITING_PAYMENT:'Awaiting payment',
 }[value] || text(value));
 const tone = row => row.alerts.length ? 'red' : ['DELIVERED','COLLECTED'].includes(row.status) ? 'green'
-  : row.status === 'CANCELLED' ? 'neutral' : 'blue';
+  : ['CANCELLED','RETURNED','NOT_COLLECTED'].includes(row.status) ? 'neutral' : 'blue';
 const amount = value => Number.isSafeInteger(value) ? money(value) : 'Unavailable';
 const time = stamp => new Date(stamp).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'numeric',minute:'2-digit',second:'2-digit'}) + ' IST';
 
@@ -104,6 +105,24 @@ function Bill({ bill }) {
   </section>;
 }
 
+function DeliveryOperation({ dispatch, openSupport, disabled }) {
+  return <section className="desk-ticket">
+    <div className="desk-line"><h3>{dispatch.operator==='QAVOO' ? 'Qavoo delivery' : dispatch.operator==='KITCHEN' ? 'Kitchen delivery' : 'Pickup incident'}</h3>
+      {dispatch.state && <Tag tone={dispatch.state==='ACTIVE' ? 'blue' : 'amber'}>{dispatchStates[dispatch.state]}</Tag>}
+    </div>
+    <div className="desk-totals">
+      {dispatch.assignee && <span>Kitchen assignment<strong>{dispatch.assignee}</strong></span>}
+      {dispatch.feePaise != null && ['KITCHEN','QAVOO'].includes(dispatch.operator) && <span>Recorded delivery fee<strong>{money(dispatch.feePaise)}</strong></span>}
+      {dispatch.attempts > 0 && <span>Exceptions reported<strong>{dispatch.attempts}</strong></span>}
+    </div>
+    {dispatch.issue && <p>{dispatchIssues[dispatch.issue]}</p>}
+    {dispatch.stageUpdatedAt && <p>Last fulfilment step · {eventTime(dispatch.stageUpdatedAt)}</p>}
+    {dispatch.updatedAt && <p>Assignment or incident updated · {eventTime(dispatch.updatedAt)}</p>}
+    {dispatch.failedAt && <p>Unfulfilled outcome recorded · {eventTime(dispatch.failedAt)}</p>}
+    {dispatch.caseId && <button className="text-button" disabled={disabled} onClick={() => openSupport(dispatch.caseId)}>Open linked Support case →</button>}
+  </section>;
+}
+
 function Order({ row, now, openSupport, ...props }) {
   const deadline = nextDeadline(row,now);
   return <>
@@ -122,6 +141,7 @@ function Order({ row, now, openSupport, ...props }) {
     </div>
     {row.location && <p>{row.location}</p>}
     {row.notes && <p className="desk-note">Order instructions · {row.notes}</p>}
+    {row.dispatch && <DeliveryOperation dispatch={row.dispatch} openSupport={openSupport} disabled={props.disabled}/>}
     <Report {...props} row={row} openSupport={openSupport}/>
     <section className="desk-ticket order-clock">
       <h3>Order timing</h3>

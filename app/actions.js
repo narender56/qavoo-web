@@ -2,7 +2,8 @@
 
 import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
-import { forwardContacts } from '../lib/support-outbox.mjs';
+import { hostedWebsite } from '../lib/service-origin.mjs';
+import { contactBody, forwardContacts } from '../lib/support-outbox.mjs';
 import { partnerApi } from '../lib/partner-api.mjs';
 import { acceptingApplications, publishedSite, registrationNotice } from '../lib/published-site.mjs';
 import { formPath, openSubmissions, submissionIdPattern, validateSubmission } from '../lib/submissions.mjs';
@@ -32,6 +33,12 @@ export async function submitEnquiry(path, deleteAccount, _previous, fields) {
     return { reference: data.id };
   }
 
+  if (hostedWebsite()) {
+    const { data } = await partnerApi('/support/contact', contactBody({ id:submissionId, fields:values }));
+    if (data?.status !== 'RECEIVED' || typeof data.id !== 'string' || !data.id)
+      return { ...nextState, errors:['We could not confirm receipt. Retry this form to keep the same reference.'] };
+    redirect(`${path}?received=${submissionId}`);
+  }
   let store;
   try {
     store = openSubmissions();

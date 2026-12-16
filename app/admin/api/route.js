@@ -2,13 +2,16 @@ import { pricingBody, setupBody } from '../../../lib/commercial.mjs';
 import { settlementBody } from '../../../lib/settlements.mjs';
 import { orderBody } from '../../../lib/orders.mjs';
 import { publishingBody } from '../../../lib/publishing.mjs';
+import { adminFleetBody } from '../../../lib/fleet.mjs';
+import { intakeBody } from '../../../lib/monitoring.mjs';
 import { publishedSite, verificationChecklist } from '../../../lib/published-site.mjs';
 import { financeBody } from '../../../lib/finance.mjs';
 import { customerBody, supportBody } from '../../../lib/service-desk.mjs';
 import { openSubmissions } from '../../../lib/submissions.mjs';
 import { forwardContacts } from '../../../lib/support-outbox.mjs';
 import { NextResponse } from 'next/server';
-import { localOrigin, partnerApi } from '../../../lib/partner-api.mjs';
+import { workspaceRequest, hostedWebsite } from '../../../lib/service-origin.mjs';
+import { partnerApi } from '../../../lib/partner-api.mjs';
 
 const cookie = 'qavoo_admin';
 function reply(data, status = 200) {
@@ -19,13 +22,7 @@ function fail(error, status) {
   return reply({ error }, status);
 }
 
-function allowed(request) {
-  const host = request.headers.get('host');
-  const protocol = request.nextUrl.protocol;
-  const origin = localOrigin(protocol + '//' + host);
-  return origin && (request.method === 'GET' || request.headers.get('origin') === origin)
-    && (!request.headers.has('x-forwarded-host') || request.headers.get('x-forwarded-host') === host);
-}
+
 
 function session(request) {
   const value = request.cookies.get(cookie)?.value;
@@ -46,12 +43,14 @@ function unauthorized() {
 
 const reads = new Map([
   ['setup', 'commercial/work'], ['orders', 'orders'],
+  ['fleet', 'fleet'],
+  ['monitoring', 'operations/monitoring'],
   ['customers', 'customers'], ['closures', 'customers'], ['support', 'support'],
   ['controls', 'kitchen-controls'], ['operations', 'operations'], ['session', 'session'], ['reviews', 'partners'], ['staff', 'staff'], ['audit', 'audit'],
 ]);
 
 export async function GET(request) {
-  if (!allowed(request)) return fail('Local access only.', 403);
+  if (!workspaceRequest(request)) return fail('Open this page from the configured Qavoo website.', 403);
   const token = session(request);
   if (!token) return unauthorized();
   const view = request.nextUrl.searchParams.get('view') ?? 'reviews';
@@ -67,7 +66,7 @@ export async function GET(request) {
   if (path === 'partners' && data.applications?.some(row => row.canVerify)) {
     data.verificationDocuments = verificationChecklist((await publishedSite()).verificationDocuments);
   }
-  if (path === 'support' && data.permissions?.canManage) {
+  if (!hostedWebsite() && path === 'support' && data.permissions?.canManage) {
     // Limit local outbox access to global staff. Kitchen-scoped reviewers
     // must not see the number of unverified web contacts.
     if (await canSync(token)) {
@@ -91,6 +90,7 @@ async function canSync(token) {
 }
 
 async function syncContacts(token) {
+  if (hostedWebsite()) return fail('Contacts go directly to Support.', 409);
   if (!await canSync(token)) return fail('Global support access required.', 403);
   let store;
   try {
@@ -176,7 +176,7 @@ function applicationReview(input, token) {
 }
 
 export async function POST(request) {
-  if (!allowed(request)) return fail('Local access only.', 403);
+  if (!workspaceRequest(request)) return fail('Open this page from the configured Qavoo website.', 403);
   if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') {
     return fail('Expected JSON.', 415);
   }
@@ -193,12 +193,20 @@ export async function POST(request) {
     return setSession(reply({ signedIn: false }));
   }
   if (!token) return unauthorized();
+  if (type === 'intake') {
+    const body = intakeBody(input);
+    return body ? change('operations/intake',body,token) : fail('Check the intake action, version and reason.',400);
+  }
+  if (type === 'fleet') {
+    const body = adminFleetBody(input);
+    return body ? change('fleet',body,token) : fail('Check the fleet action and its details.',400);
+  }
   if (type === 'publishing') {
     const body = publishingBody(input);
     return body ? change('publishing',body,token) : fail('Check the publishing action and its details.',400);
   }
   if (type === 'settlements') {
-    const body = settlementBody(input);
+    const body = settlementBody(input, hostedWebsite());
     return body ? change('settlements', body, token) : fail('Check the settlement action, references and required fields.',400);
   }
   if (type === 'pricing') {
@@ -206,7 +214,7 @@ export async function POST(request) {
     return body ? change('pricing',body,token) : fail('Check prices, terms and the effective date.',400);
   }
   if (type === 'setup') {
-    const body = setupBody(input);
+    const body = setupBody(input, hostedWebsite());
     if (!body) return fail('Check the service, action and evidence.',400);
     if (action === 'DESK') {
       const query = body.kitchenId ? '?kitchenId=' + encodeURIComponent(body.kitchenId) : '';

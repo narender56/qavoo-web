@@ -91,3 +91,15 @@ test('provider events use original references, timestamps, evidence and version'
   }
   assert.equal(settlementBody({...claim,action:'APPROVE'}).reason,undefined);
 });
+
+test('hosted desk requires masked destinations and forwards provider references without demo fallback', () => {
+  const request = {...payout,action:'DESTINATION',method:'BANK',masked:'•••• 1234',version:0,reason:'Matched provider receipt'};
+  assert.equal(settlementBody(request,true).method,'BANK');
+  assert.equal(settlementBody(request),null);
+  assert.equal(settlementBody({...request,method:'DEMO_BANK'},true),null);
+  assert.equal(settlementBody({...request,method:'UPI',masked:'***@bank'},true).method,'UPI');
+  assert.equal(settlementBody({...request,method:'UPI',masked:'unmasked@bank'},true),null);
+  const submit = {...payout,action:'SUBMIT',id:'batch',version:1,reference:'payout-123'};
+  assert.equal(settlementBody(submit,true).reference,'payout-123');
+  assert.equal(settlementBody({...submit,reference:' '},true),null);
+});

@@ -1,3 +1,4 @@
+import { useHosted, FinanceMode } from './environment';
 import { useEffect, useRef, useState } from 'react';
 import { financeMoney as money, toPaise } from '../../lib/finance.mjs';
 import { inclusiveTax, needsProof, needsReason, setupActions } from '../../lib/commercial.mjs';
@@ -48,7 +49,7 @@ function PriceChange({editor, current, save, busy, onClose}) {
     return <>
       <p>Current assisted and restaurant setup totals are {money(price(current,'ASSISTED'))} and {money(price(current,'RESTAURANT'))}.</p>
       <Offers row={proposed}/>
-      <p>Proposed start {effective(proposed)}, subject to independent approval. Only new agreements in the private simulation can use paid services.</p>
+      <p>Proposed start {effective(proposed)}, subject to independent approval. Existing agreements keep their original price.</p>
       <p className="commercial-terms">{proposed.terms}</p><p>Internal reason · {body.reason}</p>
     </>;
   }
@@ -74,6 +75,7 @@ function PriceChange({editor, current, save, busy, onClose}) {
 
 function Pricing({desk,save,busy}) {
   const [editor, edit] = useState(null);
+  const hosted = useHosted();
   const {current,history,actorId,can,demo} = desk;
   useEffect(() => edit(null), [desk]);
   const scheduled = history.find(item => item.status === 'SCHEDULED');
@@ -85,9 +87,9 @@ function Pricing({desk,save,busy}) {
         <div><h3>Current pricing per kitchen</h3><p>{effective(current)} · {current.catalogVersion}</p></div>
         {can.submit && <button className="primary" disabled={disabled} onClick={() => edit({row:current,action:'DRAFT'})}>New version</button>}
       </div>
-      <p className="finance-note">Only Launch is public. {demo ? 'Optional services are visible to approved local test partners.' : 'Paid setup is disabled. Staff preview only.'}</p>
+      <p className="finance-note">Only Launch is public. {hosted ? 'Paid services require a configured verification provider.' : demo ? 'Optional services are visible to approved local test partners.' : 'Paid setup is disabled. Staff preview only.'}</p>
       <Offers row={current}/>
-      <p>Kitchen pays the one-time setup total including {current.setupTaxBasisPoints / 100}% simulated tax. All plans have ₹0 application, ₹0 monthly fee and 0% launch commission.</p>
+      <p>Kitchen pays the one-time setup total including {current.setupTaxBasisPoints / 100}% setup tax. All plans have ₹0 application, ₹0 monthly fee and 0% launch commission.</p>
       <p>Customers pay {money(current.platformFeePaise)} per order. Food GST is {current.gstBasisPoints / 100}%. Delivery and rounding are separate.</p>
       <div className="commercial-terms"><b>Partner terms · {current.termsVersion}</b><p>{current.terms}</p></div>
       {editor?.row === current && form}
@@ -161,7 +163,7 @@ export function Commercial({type,data,request,busy,clear}) {
       fail('');
       show(updated);
       if (writing) {
-        note(pricing ? (fields.action === 'DRAFT' ? 'Draft submitted for independent review.' : 'Pricing decision recorded.') : 'Local service record updated.');
+        note(pricing ? (fields.action === 'DRAFT' ? 'Draft submitted for independent review.' : 'Pricing decision recorded.') : 'Service record updated.');
         requestAnimationFrame(() => header.current?.focus());
       }
       return {saved:true};
@@ -174,7 +176,7 @@ export function Commercial({type,data,request,busy,clear}) {
   return <div className="desk finance commercial" aria-busy={working}>
     <section className="finance-toolbar">
       <div className="finance-heading">
-        <div><p className="finance-eyebrow">Local simulation · No money moves</p>
+        <div><p className="finance-eyebrow"><FinanceMode/></p>
           <h2>{pricing ? 'Plan pricing & terms' : 'Setup services'}</h2></div>
         <button disabled={blocked} onClick={() => refresh(desk?.kitchenId || undefined)}>{working ? 'Updating…' : pricing ? 'Refresh pricing' : 'Refresh services'}</button>
       </div>
@@ -189,6 +191,7 @@ export function Commercial({type,data,request,busy,clear}) {
 }
 
 function WorkControls({row,busy,save}) {
+  const hosted = useHosted();
   const [action,edit] = useState('');
   const actions = (row.actions || []).filter(key => Object.hasOwn(setupActions,key));
   if (!actions.includes(action)) return <div className="desk-actions">
@@ -203,6 +206,10 @@ function WorkControls({row,busy,save}) {
       if (fields.reason.trim().length < 10 || fields.reason.includes('\n')) return null;
       body.reason = fields.reason.trim();
     }
+    if (hosted && action === 'START_REFUND') {
+      if (toPaise(fields.amount) !== row.amountPaise) return null;
+      Object.assign(body, {reference:fields.reference.trim(), amountPaise:row.amountPaise});
+    }
     if (needsProof(action)) {
       const time = fields.observed ? Date.parse(fields.observed + 'Z') : Date.now();
       if (!Number.isFinite(time) || toPaise(fields.amount) !== row.amountPaise || fields.reference !== reference) return null;
@@ -216,32 +223,37 @@ function WorkControls({row,busy,save}) {
     details={body => <>
       <p>{row.name || 'Renewal simulation'} · {money(row.amountPaise)} · {body.result && text(body.result)}</p>
       <p>{row.id}</p>
-      {body.reference && <p>Attempt · {body.reference}<br/>Evidence · {body.evidenceId}<br/>Observed · {body.occurredAt}</p>}
+      {body.reference && !body.evidenceId && <p>Provider reference · {body.reference}</p>}
+      {body.evidenceId && <p>Attempt · {body.reference}<br/>Evidence · {body.evidenceId}<br/>Observed · {body.occurredAt}</p>}
       {body.reason && <p>{body.reason}</p>}
-      {action === 'CONFIRM_PAYMENT' && row.cancelledAt && <p>This late payment will trigger a full simulated refund.</p>}
+      {action === 'CONFIRM_PAYMENT' && row.cancelledAt && <p>This late payment requires a full refund.</p>}
     </>}
     form={<>
       {renewal && <label>Simulated outcome<select required name="result" defaultValue="">
         <option value="" disabled>Choose an outcome</option><option value="SUCCESS">Success</option><option value="FAIL">Failure</option>
       </select></label>}
+      {hosted && action === 'START_REFUND' && <>
+        <label>Provider refund reference<input required name="reference" minLength={3} maxLength={120}/></label>
+        <Amount label="Provider refund total (₹)" name="amount" value={row.amountPaise}/>
+      </>}
       {needsProof(action) && <>
         <label>Attempt reference<input required name="reference" defaultValue={reference}/></label>
         <Amount label="Observed total (₹)" name="amount" value={row.amountPaise}/>
         <label>Unique evidence ID<input required name="evidenceId" maxLength={120} minLength={3}
-          pattern="[A-Za-z0-9](?:[A-Za-z0-9._:]|/|-){2,119}" placeholder="SIM-1234"/></label>
+          pattern="[A-Za-z0-9](?:[A-Za-z0-9._:]|/|-){2,119}" placeholder="Receipt ID"/></label>
         <label>Observed at (UTC)<input type="datetime-local" step="0.001" name="observed"/>
-          <small>Leave blank to use the current time. Use simulated evidence only.</small></label>
+          <small>Leave blank to use the current time.</small></label>
       </>}
       {needsReason(action) && <Reason/>}
     </>}>
     <h3>{label}</h3>
     {action === 'DELIVER_SETUP' && <p>Verify the work is complete. Delivery records earned service revenue.</p>}
     {action === 'ASSIGN_SETUP' && row.assignedTo && <p>You will take over this assignment from {row.assignedName}.</p>}
-    {action === 'START_REFUND' && <p>Start a new attempt for the full setup payment.</p>}
+    {action === 'START_REFUND' && <p>{hosted ? 'Record the existing refund attempt. This action does not transfer money.' : 'Start a new simulated refund attempt.'}</p>}
   </FinanceAction>;
 }
 
-function Service({row,busy,save,simulated}) {
+function Service({row,busy,save,enabled}) {
   const paid = row.paidAt;
   const quote = ['AWAITING_PAYMENT','PAYMENT_FAILED'].includes(row.status);
   const payment = paid ? 'Confirmed' : row.status === 'PROCESSING' ? 'Processing' : row.status === 'PAYMENT_FAILED' ? 'Failed' :
@@ -265,7 +277,7 @@ function Service({row,busy,save,simulated}) {
       {row.refundedAt ? <p>Confirmed {date(row.refundedAt)}<br/>Bank match · {row.refundMatchedAt ? date(row.refundMatchedAt) : 'Pending'}</p>
         : <p>Refund target · {date(row.refundTargetAt)}</p>}
     </div>}
-    {simulated && <WorkControls {...{row,busy,save}}/>}
+    {enabled && <WorkControls {...{row,busy,save}}/>}
     <details className="finance-record"><summary>Service history ({row.events.length})</summary>
       {row.events.map((event,index) => <div key={index} className="desk-ticket">
         <b>{text(event.action)} · {text(event.status)}</b><small>{date(event.at)} · {event.actorId}</small>
@@ -280,11 +292,11 @@ function SetupWork({desk,busy,save}) {
   const {works,renewals,simulated} = desk;
   if (!desk.kitchenId) return <p className="desk-empty">No kitchens are available within your access.</p>;
   return <>
-    {!simulated && <p className="finance-note">The local setup simulation is disabled. Previous records are read-only.</p>}
+    {!(desk.paidSetupEnabled ?? simulated) && <p className="finance-note">Paid setup is disabled. Previous records are read-only.</p>}
     <Split label="Setup requests" rows={works} busy={busy} empty="No paid setup requests. Kitchens can always use Launch for free."
       renderItem={row => <><b>{row.name} · {money(row.totalPaise)}</b>
         <span>{text(row.status)}</span><small>{date(row.updatedAt)}</small></>}>
-      {row => <Service {...{row,busy,save,simulated}}/>}
+      {row => <Service {...{row,busy,save}} enabled={desk.paidSetupEnabled ?? simulated}/>}
     </Split>
     <section className="finance-panel">
       <h3>Renewal simulation</h3>
