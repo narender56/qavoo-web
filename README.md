@@ -4,11 +4,11 @@ The promotional website uses the Next.js App Router. It includes the homepage, A
 
 ## Hosted service configuration
 
-Set both `QAVOO_SITE_ORIGIN` and `QAVOO_API_URL` on the server to exact HTTPS origins without a path or trailing slash. The trusted proxy must preserve the external host and protocol. Incorrect origin configuration disables upstream access. Staff and Rider requests are same-origin. Contact and deletion submissions go directly to Support in this mode. Finance staff record verified provider references and masked destinations. A reference alone cannot authorize an actual money transfer.
+Set both `QAVOO_SITE_ORIGIN` and `QAVOO_API_URL` on the server to exact HTTPS origins without a path or trailing slash. The trusted proxy must preserve the external host and protocol. Incorrect origin configuration disables upstream access. Rider requests use the website origin. Staff sign in to a separate app on its own host. Contact and deletion submissions go directly to Support in this mode. Finance staff record verified provider references and masked destinations. A reference alone cannot authorize an actual money transfer.
 
 ## Admin monitoring
 
-In the local [Admin dashboard](http://127.0.0.1:4177/admin) open **Monitoring**. Global `monitoring.read` allows viewing service reachability and eight operational queues. Visible pages request a new sample every 12 seconds. A failed refresh keeps the last sample visible and blocks intake changes until recovery.
+In the local [Admin dashboard](http://localhost:4178/) open **Monitoring**. Global `monitoring.read` allows viewing service reachability and eight operational queues. Visible pages request a new sample every 12 seconds. A failed refresh keeps the last sample visible and blocks intake changes until recovery.
 
 Global `monitoring.intake` in addition to viewing access enables pause and resume across all kitchens. Enter a reason without customer or payment details, review it and confirm. Check the latest state after a conflict or interrupted request. Existing payment links, paid orders, handoffs, support and refunds continue. Alerts appear in the dashboard only.
 
@@ -25,13 +25,13 @@ Open [the local website](http://127.0.0.1:4177). Run `npm run build && npm test`
 
 ## Local partner onboarding
 
-Use the apps checkout’s `node tool/partner_local.mjs` launcher for first-time owner setup. Alternatively, start the local Orders service with staff access configured as described in the backend README and set only `QAVOO_API_URL` to its loopback origin before starting Next.js. The website must never receive the owner bootstrap token or the authenticator encryption key.
+Use the apps checkout’s `node tool/partner_local.mjs` launcher for first-time staff setup. Alternatively, start the local Orders service with staff access configured as described in the backend README and set only `QAVOO_API_URL` to its loopback origin before starting Next.js. The website must never receive the owner bootstrap token or the authenticator encryption key.
 
 [Kitchen applications](http://127.0.0.1:4177/partner) go directly from the website server to the same intake as the Partner app. The website displays the reference after the service accepts the application. The local website inbox does not store a second copy.
 
-Open [Kitchen reviews](http://127.0.0.1:4177/admin) and activate the one-use invitation with a password and an authenticator app. Sign in with an individual staff account for subsequent reviews. Start a review and record the phone, location, licence and tax checks before approving. Return incomplete cases for information or reject with an applicant-facing explanation and private evidence. Applicants can [track a case](http://127.0.0.1:4177/partner/track) using the reference and the configured test phone and code. A second authorized reviewer must handle an appeal. Use **Kitchen setup** for payout verification, photos, bans and holds. Review moves under **Location changes** and temporary suspensions under **Kitchens**.
+Open [Kitchen reviews](http://localhost:4178/kitchens/reviews) with your work email and temporary password. On first sign-in, choose a new password. Returning local staff use their own email and password. Start a review and record the phone, location, licence and tax checks before approving. Return incomplete cases for information or reject with an applicant-facing explanation and private evidence. Applicants can [track a case](http://127.0.0.1:4177/partner/track) using the reference and the configured test phone and code. A second authorized reviewer must handle an appeal. Use **Kitchen setup** for payout verification, photos, bans and holds. Review moves under **Location changes** and temporary suspensions under **Kitchens**.
 
-With local configuration the dashboard accepts loopback requests only. A one-hour HTTP-only cookie carries an individual backend session. Sign-out, expiry, employee disablement and session revocation invalidate access. Owner-only access controls include department creation, role configuration, invitations and grant expiry. Scopes cover global, kitchen and department access. No email is sent. Keep the private invitation out of URLs and logs.
+For local retries, set the same absolute `QAVOO_WEBSITE_DB` path in both apps. The launcher handles this automatically. With local configuration the dashboard accepts loopback requests only. A one-hour HTTP-only cookie carries an individual backend session. Sign-out, expiry, employee disablement and session revocation invalidate access. Owner-only access controls include department creation, role configuration, invitations and grant expiry. Scopes cover global, kitchen and department access. No email is sent. Keep the private invitation out of URLs and logs.
 
 ## Hosting notes
 
@@ -57,13 +57,13 @@ When the service is offline, the receipt shows a website reference. A global sup
 
 ## Local publishing
 
-Admin is part of this Next.js app at `/admin`. Open **Publishing** with a staff session and global publishing access. An author previews and submits settings, website content, coupons or opt-in inbox messages. A different employee approves the change. Scheduling uses India time in the editor and UTC instants in the API. Copy a previous version into a new draft to roll back a live setting.
+[Qavoo Admin](http://localhost:4178/) runs independently. The public website has no staff pages or staff API. Open **Settings → Content & campaigns** with a staff session and global publishing access. An author previews and submits settings, website content, coupons or opt-in inbox messages. A different employee approves the change. Scheduling uses India time in the editor and UTC instants in the API. Copy a previous version into a new draft to roll back a live setting.
 
 Public pages read approved fields from `GET /published` and the public Launch catalog. Keep draft history and employee review information inside the staff workspace. Registration pauses preserve application tracking and account deletion access. Use `npm test` and `npm run build` for local checks.
 
 ## Local service desk
 
-In `/admin`, **Customers** shows masked accounts, notices, independent ban and appeal reviews, and history according to the operator’s access. **Account requests** previews holds and retained records for authenticated requests. Reviewing a request marks it ready for manual follow-up and does not erase records. **Support desk** separates staff notes from in-app replies. Only a verified case can receive a reply. Assignment, status changes and first response targets require their own permissions. The desk cannot change payments, send external messages or initiate refunds.
+In the separate [Admin app](http://localhost:4178/operations/customers), **Customers** shows masked accounts, notices, independent ban and appeal reviews, and history according to the operator’s access. **Account requests** previews holds and retained records for authenticated requests. Reviewing a request marks it ready for manual follow-up and does not erase records. **Support desk** separates staff notes from in-app replies. Only a verified case can receive a reply. Assignment, status changes and first response targets require their own permissions. The desk cannot change payments, send external messages or initiate refunds.
 
 ## Homepage image
 

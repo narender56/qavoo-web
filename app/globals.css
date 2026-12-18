@@ -235,4 +235,3 @@ details p { margin-top: .55rem; color: var(--muted); }
 .site-notices > div { display: grid; gap: .22rem; padding-block: .72rem; white-space: pre-line; overflow-wrap: anywhere; }
 .site-notices > div + div { border-top: 1px solid #f1d0d5; }
 .site-notices a { color: var(--red-deep); text-decoration: underline; font-weight: 750; }
-body:has(.admin) .site-notices { display: none; }

@@ -16,20 +16,14 @@ let server;
 let origin;
 let testDirectory;
 let databasePath;
-const password = randomBytes(22).toString('hex');
-const token = randomBytes(32).toString('hex');
-const staffToken = randomBytes(32).toString('hex');
-let active = false;
 const applicationId = randomUUID();
 const caseToken = randomBytes(32).toString('hex');
 const riderToken = randomBytes(32).toString('hex');
 const requests = [];
 const contactId = randomUUID();
-let staffScope = 'GLOBAL';
 let apiError;
 let overload;
 let published;
-let verifyApplications = false;
 const api = createBackend(async (req, res) => {
   let payload = '';
   for await (const chunk of req) payload += chunk;
@@ -75,29 +69,6 @@ const api = createBackend(async (req, res) => {
       id: applicationId, version: 1, stage: 'INFORMATION_REQUIRED', fields: { kitchen: 'Test Kitchen', phone: 'secret' },
       evidence: 'internal only', history: [{ stage: 'UNDER_REVIEW', at: '2026-01-01', reviewerId: 'private' }],
     }}));
-  } else if (req.url === '/admin/auth/login') {
-    if (JSON.parse(payload).password !== password) {
-      res.statusCode = 401;
-      res.end('{}');
-    } else res.end(JSON.stringify({ challengeToken: 'challenge' }));
-  } else if (req.url === '/admin/auth/mfa') {
-    active = JSON.parse(payload).challengeToken === 'challenge' && JSON.parse(payload).code === '123456';
-    res.statusCode = active ? 200 : 401;
-    res.end(JSON.stringify(active ? { token: staffToken } : {}));
-  } else if (req.url === '/admin/auth/activate/start') {
-    res.end(JSON.stringify({ confirmationToken: 'confirm', secret: 'example' }));
-  } else if (req.url.startsWith('/admin/') && (!active || req.headers.authorization !== 'Bearer ' + staffToken)) {
-    res.statusCode = 401;
-    res.end('{}');
-  } else if (req.url === '/admin/auth/logout') {
-    active = false;
-    res.end('{}');
-  } else if (req.url === '/admin/support' && req.method === 'GET') {
-    res.end(JSON.stringify({ cases:[], permissions:{canManage:true} }));
-  } else if (req.url === '/admin/session') {
-    res.end(JSON.stringify({ grants:[{ scope:{ type:staffScope }, permissions:['support.manage','support.read'] }] }));
-  } else if (req.url === '/admin/partners') {
-    res.end(JSON.stringify({ applications: [{ id: applicationId, ...(verifyApplications && {canVerify:true}) }], kitchens: [], requests: [] }));
   } else res.end(JSON.stringify({ status: 'APPROVED' }));
 });
 
@@ -118,7 +89,6 @@ before(async () => {
     cwd: fileURLToPath(new URL('../', import.meta.url)),
     env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1', QAVOO_WEBSITE_DB: databasePath,
       QAVOO_API_URL: 'http://127.0.0.1:' + api.address().port,
-      QAVOO_ADMIN_TOKEN: token, QAVOO_ADMIN_PASSWORD: password,
     },
   });
   let diagnostics = '';
@@ -554,219 +524,6 @@ test('sends validated applications to the common intake with a status-neutral re
   } finally { store.close(); }
 });
 
-function admin(body, cookie = '', source = origin) {
-  return fetch(origin + '/admin/api', {
-    headers: { Origin: source, Cookie: cookie, 'Content-Type': 'application/json' },
-    method: body ? 'POST' : 'GET',
-    body: body && JSON.stringify(body),
-  });
-}
-
-test('protects review records and verifies decisions before proxying to the partner service', async () => {
-  const login = { action: 'LOGIN', email: 'operator@example.test', password };
-  const approval = { type: 'applications', id: applicationId, action: 'APPROVE', verified: true, latitude: 17.2, longitude: 78.9 };
-  assert.equal((await admin()).status, 401);
-  assert.equal((await admin(approval, 'qavoo_admin=invalid')).status, 401);
-  assert.equal((await admin(login, '', 'https://unrelated.example')).status, 403);
-  assert.equal((await admin({ ...login, password: 'bad' })).status, 401);
-  const first = await admin(login);
-  assert.equal(first.headers.get('set-cookie'), null);
-  const challenge = await first.json();
-  assert.deepEqual(challenge, { challengeToken: 'challenge' });
-  assert.equal(requests.at(-1).auth, undefined);
-  assert.equal((await admin({action: 'MFA', ...challenge, code:'999999'})).status, 401);
-  const loggedIn = await admin({action: 'MFA', ...challenge, code:'123456'});
-  assert.deepEqual(await loggedIn.json(), { signedIn: true });
-  assert.equal(loggedIn.status, 200);
-  const setCookie = loggedIn.headers.get('set-cookie');
-  assert.match(setCookie, /HttpOnly/i);
-  assert.match(setCookie, /SameSite=Strict/i);
-  assert.match(setCookie, /Path=\/admin/i);
-  assert.ok(!setCookie.includes(token) && !setCookie.includes(password));
-  const cookie = setCookie.split(';')[0];
-  assert.equal((await fetch(origin + '/admin/api?view=monitoring')).status,401);
-  const monitoring = await fetch(origin + '/admin/api?view=monitoring',{headers:{Cookie:cookie}});
-  assert.equal(monitoring.status,200);
-  assert.match(monitoring.headers.get('cache-control'),/no-store/);
-  assert.deepEqual(requests.at(-1),{path:'/admin/operations/monitoring',auth:'Bearer ' + staffToken,body:''});
-  const intake = {action:'PAUSE',reason:'Simulated intake outage drill.',version:0,requestId:randomUUID()};
-  assert.equal((await admin({type:'intake',...intake},'',origin)).status,401);
-  assert.equal((await admin({type:'intake',...intake},cookie,'https://other.invalid')).status,403);
-  assert.equal((await admin({type:'intake',...intake,version:-1},cookie)).status,400);
-  assert.equal((await admin({type:'intake',...intake,scope:'forged',database:'ignored'},cookie)).status,200);
-  assert.deepEqual(requests.at(-1),{path:'/admin/operations/intake',auth:'Bearer ' + staffToken,body:intake});
-  const fleet = await fetch(origin + '/admin/api?view=fleet',{headers:{Cookie:cookie}});
-  assert.equal(fleet.status,200);
-  assert.deepEqual(requests.at(-1),{path:'/admin/fleet',auth:'Bearer ' + staffToken,body:''});
-  const dispatchQueue = await fetch(origin + '/admin/api?view=fleet&zoneId=test-hyd&stage=COMPLETED&before=page&actorId=ignored',
-    {headers:{Cookie:cookie}});
-  assert.equal(dispatchQueue.status,200);
-  assert.deepEqual(requests.at(-1),{path:'/admin/fleet?zoneId=test-hyd&stage=COMPLETED&before=page',auth:'Bearer ' + staffToken,body:''});
-  const fleetAction = {action:'ASSIGN',id:'order-01',version:7,requestId:randomUUID(),riderId:'rider-test'};
-  assert.equal((await admin({type:'fleet',...fleetAction},cookie,'https://other.invalid')).status,403);
-  assert.equal((await admin({type:'fleet',...fleetAction,actorId:'attempted override'},cookie)).status,200);
-  assert.deepEqual(requests.at(-1),{path:'/admin/fleet',auth:'Bearer ' + staffToken,body:fleetAction});
-  assert.equal((await admin(approval, cookie, 'https://other.invalid')).status, 403);
-  const count = requests.length;
-  for (const invalid of [
-    { verified: false }, { latitude: null }, { latitude: 90.01 }, { longitude: -181 }, { type: 'kitchens' },
-    { id: '../../escape' }, { action: 'REJECT', reason: 'short' }, { type: 'kitchens', action: 'SUSPEND' },
-  ]) assert.equal((await admin({ ...approval, ...invalid }, cookie)).status, 400);
-  assert.equal(requests.length, count);
-  const queue = await admin(null, cookie);
-  assert.equal(queue.status, 200);
-  assert.match(queue.headers.get('cache-control'), /no-store/);
-  assert.deepEqual(await queue.json(), { applications: [{ id: applicationId }], kitchens: [], requests: [] });
-  assert.equal(requests.at(-1).auth, 'Bearer ' + staffToken);
-  const view = await fetch(origin + '/admin/api?view=operations', {headers:{Cookie:cookie}});
-  assert.equal(view.status, 200);
-  assert.match(view.headers.get('cache-control'), /no-store/);
-  assert.equal(requests.at(-1).path, '/admin/operations');
-  const publishing = await fetch(origin + '/admin/api?view=publishing', {headers:{Cookie:cookie}});
-  assert.equal(publishing.status, 200);
-  assert.match(publishing.headers.get('cache-control'), /no-store/);
-  assert.deepEqual(requests.at(-1), {path:'/admin/publishing',auth:'Bearer ' + staffToken,body:{action:'DESK'}});
-  const change = {
-    action:'PREVIEW', kind:'CONTENT',key:'bannerTitle',scope:'GLOBAL',value:'Qavoo notice',revision:4,
-    effectiveAt:null,expiresAt:null,reason:'Preview a local announcement.',requestId:randomUUID(),
-  };
-  assert.equal((await admin({type:'publishing',...change})).status,401);
-  assert.equal((await admin({type:'publishing',...change},cookie,'https://other.invalid')).status,403);
-  assert.equal((await admin({type:'publishing',...change,scope:'KITCHEN:4'},cookie)).status,400);
-  assert.equal((await admin({type:'publishing',...change,actorId:'forged',approvedBy:'forged'},cookie)).status,200);
-  assert.deepEqual(requests.at(-1), {path:'/admin/publishing',auth:'Bearer ' + staffToken,body:change});
-  verifyApplications = true;
-  published = {values:{verificationDocuments:'Business registration, Pickup handover'}};
-  try {
-    const review = await admin(null,cookie);
-    assert.deepEqual((await review.json()).verificationDocuments, ['Business registration','Pickup handover']);
-  } finally { verifyApplications = false; published = null; }
-  for (const [action, endpoint, body] of [
-    ['PHONE_SEARCH', 'search', {phone:'+919876543210'}],
-    ['TASK', 'task', {id:'application:' + applicationId, version:0, stage:'OPEN', ownerId:null}],
-  ]) {
-    const input = { action, ...body, scope:'GLOBAL', actorId:'forged' };
-    assert.equal((await admin(input, '', origin)).status, 401);
-    assert.equal((await admin(input, cookie, 'https://other.invalid')).status, 403);
-    assert.equal((await admin(input, cookie)).status, 200);
-    assert.deepEqual(requests.at(-1), { path:'/admin/operations/' + endpoint, auth:'Bearer ' + staffToken, body });
-  }
-  const reason = 'Please supply an accurate address.';
-  for (const [type, action] of [
-    ['kitchens', 'SUSPEND'], ['kitchens', 'REINSTATE'],
-    ['location-requests', 'APPROVE'], ['location-requests', 'REJECT'],
-  ]) {
-    const result = await admin({ ...approval, action, type, reason, unexpected: true }, cookie);
-    assert.deepEqual(await result.json(), { saved: true });
-    assert.deepEqual(requests.at(-1), {
-      path: '/admin/' + type + '/' + applicationId, auth: 'Bearer ' + staffToken,
-      body: { action, ...(['REJECT', 'SUSPEND'].includes(action) && { reason }),
-        ...(action === 'APPROVE' && { verified: true }),
- },
-    });
-  }
-  const checks = { phone:true, location:true, licensing:true, tax:true, documents:['Business registration','Pickup handover'] };
-  const verification = { ...approval, action:'RECORD_VERIFICATION', checks, evidence:reason, version:2 };
-  for (const invalid of [{ latitude:91 }, { version:-1 }, { checks:{ ...checks, tax:false } }, { evidence: 'no' }]) {
-    assert.equal((await admin({ ...verification, ...invalid }, cookie)).status, 400);
-  }
-  for (const [action, fields] of [
-    ['START_REVIEW', {}], ['REQUEST_VERIFICATION', {}],
-    ['RECORD_VERIFICATION', { latitude:17.2, longitude:78.9, checks, evidence:reason }],
-    ['REQUEST_INFORMATION', { message:reason }],
-    ['REJECT', { reasonCode:'INCORRECT_DETAILS', remedy:'CORRECT', message:reason, evidence:reason }],
-    ['RESOLVE_APPEAL', { decision:'REOPEN', message:reason, evidence:reason }],
-    ['APPROVE', {}],
-  ]) {
-    const body = { action, version:3, ...fields };
-    const result = await admin({ ...body, type:'applications', id:applicationId, actorId:'fake', phone:'private' }, cookie);
-    assert.deepEqual(await result.json(), { saved:true });
-    assert.deepEqual(requests.at(-1), { path:'/admin/applications/' + applicationId, auth:'Bearer ' + staffToken, body });
-  }
-  const controls = await fetch(origin + '/admin/api?view=controls', {headers:{Cookie:cookie}});
-  assert.equal(controls.status, 200);
-  assert.equal(requests.at(-1).path, '/admin/kitchen-controls');
-  for (const action of ['VERIFY_PAYOUT','REJECT_PAYOUT','HOLD','RELEASE','BAN','UNBAN','APPROVE_PHOTO','REJECT_PHOTO']) {
-    const body = { version:1, kitchenId:'demo', action, reason, ...(action.endsWith('_PHOTO') && { photoId:'photo-1' }) };
-    const input = { ...body, type:'controls', actorId:'fake', canVerify:true };
-    assert.equal((await admin(input)).status, 401);
-    assert.equal((await admin({ ...input, reason:'x' }, cookie)).status, 400);
-    assert.equal((await admin(input, cookie)).status, 200);
-    assert.deepEqual(requests.at(-1), { path:'/admin/kitchen-controls', auth:'Bearer ' + staffToken, body });
-  }
-  for (const [type,body] of [
-    ['orders',{action:'DETAIL',id:'order-1'}],
-    ['orders',{action:'REPORT',id:'order-1',requestId:randomUUID(),topic:'ORDER',message:'An internal report'}],
-    ['customers',{ action:'SEARCH', phone:'+919876543210' }],
-    ['customers',{ action:'ISSUE', version:0, customerId:'user:test', kind:'BAN', reason, message:reason, evidence:reason }],
-    ['customers',{ action:'REVIEW_CLOSURE', version:1, id:'closure', reason }],
-    ['support',{ action:'ASSIGN', version:1, id:'case', ownerId:null }],
-    ['support',{ action:'NOTE', version:1, id:'case', message:reason }],
-    ['support',{ action:'UPDATE', version:2, id:'case', status:'RESOLVED', message:reason }],
-    ['finance',{ action:'EXPORT', period:'FY', date:'2026-03-31', kitchenId:'demo' }],
-    ['finance',{ action:'RECONCILE', id:'42', requestId:randomUUID(), amount:-4210, reference:'Provider #3', bankReference:'SIM/12' }],
-  ]) {
-    const input = { ...body, type, actor:'untrusted', verified:true, refundPaise:100 };
-    assert.equal((await admin(input)).status,401);
-    assert.equal((await admin(input,cookie,'https://other.invalid')).status,403);
-    assert.equal((await admin(input,cookie)).status,200);
-    assert.deepEqual(requests.at(-1), { path:'/admin/' + type, auth:'Bearer ' + staffToken, body });
-  }
-  const orders = await fetch(origin + '/admin/api?view=orders',{ headers:{ Cookie:cookie } });
-  assert.equal(orders.status,200);
-  assert.match(orders.headers.get('cache-control'), /no-store/);
-  assert.equal(requests.at(-1).path,'/admin/orders');
-  const finance = await fetch(origin + '/admin/api?view=finance',{ headers:{ Cookie:cookie } });
-  assert.equal(finance.status,200);
-  assert.match(finance.headers.get('cache-control'), /no-store/);
-  assert.deepEqual(requests.at(-1), { path:'/admin/finance', auth:'Bearer ' + staffToken, body:{action:'REPORT',period:'MONTH'} });
-  for (const [view,path] of [['pricing','/admin/pricing'],['setup','/admin/commercial/work']]) {
-    const endpoint = origin + '/admin/api?view=' + view;
-    assert.equal((await fetch(endpoint)).status,401);
-    const response = await fetch(endpoint,{headers:{Cookie:cookie}});
-    assert.equal(response.status,200);
-    assert.match(response.headers.get('cache-control'), /no-store/);
-    assert.deepEqual(requests.at(-1),{path,auth:'Bearer ' + staffToken,body:view === 'pricing' ? {action:'DESK'} : ''});
-    const body = view === 'pricing' ? {action:'APPROVE',requestId:randomUUID(),reason,catalogVersion:'v2'}
-      : {action:'DELIVER_SETUP',requestId:randomUUID(),reason,version:0,kitchenId:'test',id:'setup-1'};
-    const input = {...body,type:view,actorId:'forged',demo:true,platformFeePaise:0};
-    assert.equal((await admin(input)).status,401);
-    assert.equal((await admin(input,cookie,'https://other.invalid')).status,403);
-    assert.equal((await admin(input,cookie)).status,200);
-    assert.deepEqual(requests.at(-1),{path,auth:'Bearer ' + staffToken,body});
-  }
-  assert.equal((await admin({type:'setup',action:'DESK',kitchenId:'unit-2'},cookie)).status,200);
-  assert.equal(requests.at(-1).path,'/admin/commercial/work?kitchenId=unit-2');
-  const settlements = await fetch(origin + '/admin/api?view=settlements',{ headers:{ Cookie:cookie } });
-  assert.equal(settlements.status,200);
-  assert.match(settlements.headers.get('cache-control'), /no-store/);
-  assert.deepEqual(requests.at(-1), { path:'/admin/settlements', auth:'Bearer ' + staffToken, body:{action:'DESK'} });
-  for (const resource of ['PAYOUT','REFUND']) {
-    const body = {action:'APPROVE',kitchenId:'kitchen-2',requestId:randomUUID(),id:'test-record',version:1};
-    const input = {...body,type:'settlements',resource,approvedBy:'forged',amountPaise:12345};
-    assert.equal((await admin(input)).status,401);
-    assert.equal((await admin(input,cookie,'https://other.invalid')).status,403);
-    assert.equal((await admin({...input,version:null},cookie)).status,400);
-    assert.equal((await admin(input,cookie)).status,200);
-    assert.deepEqual(requests.at(-1), { path:'/admin/settlements', auth:'Bearer ' + staffToken, body:{...body,type:resource} });
-  }
-  for (const type of ['orders','customers','support','finance','settlements','pricing','setup']) {
-    assert.equal((await admin({type,action:'REFUND',id:'case',version:1},cookie)).status,400);
-  }
-  apiError = 'PARTNER_OPEN_PICKUPS';
-  const blocked = await admin({ ...approval, type: 'location-requests' }, cookie);
-  apiError = null;
-  assert.match((await blocked.json()).error, /outstanding pickups/);
-  assert.equal((await admin({ action: 'LOGOUT' }, cookie)).status, 200);
-  assert.equal((await admin(null, cookie)).status, 401);
-  assert.equal((await admin({ action: 'BOOTSTRAP' }, cookie)).status, 400);
-  const activation = await admin({ action: 'START', inviteToken: 'invite', password, role:'OWNER' });
-  assert.deepEqual(await activation.json(), { confirmationToken:'confirm', secret:'example' });
-  assert.deepEqual(requests.at(-1), { path: '/admin/auth/activate/start', auth: undefined, body: {inviteToken:'invite', password} });
-  assert.equal((await fetch(origin + '/admin/api?view=bootstrap', {headers:{Cookie:cookie}})).status, 400);
-  assert.equal(requests.some(entry => entry.auth === 'Bearer ' + token), false);
-});
-
 test('rider uses a separate HttpOnly session and local scoped requests', async () => {
   const page = await fetch(origin + '/rider');
   assert.match(await page.text(), /Checking rider access/);
@@ -794,18 +551,17 @@ test('rider uses a separate HttpOnly session and local scoped requests', async (
   assert.deepEqual(await history.json(),{rider:{id:'rider-test'},jobs:[],activeJob:null,
     history:[{id:'closed-job',status:'CLOSED'}],nextCursor:null,payouts:[]});
   assert.deepEqual(requests.at(-1),{path:'/rider/jobs?before=older&limit=2',auth:'Bearer ' + riderToken,body:''});
-  assert.equal(await (await fetch(origin + '/admin/api?view=fleet',{headers:{Cookie:session}})).status,401);
+  assert.equal((await fetch(origin + '/admin/api?view=fleet',{headers:{Cookie:session}})).status,404);
   assert.equal((await post({action:'DELIVER',id:'order-01',version:1,requestId:randomUUID(),code:'1'},session)).status,400);
   assert.equal((await post({action:'LOGOUT'},session)).status,200);
   assert.deepEqual(requests.at(-1),{path:'/rider/jobs',auth:'Bearer ' + riderToken,body:{action:'LOGOUT'}});
 });
 
-test('admin and rider proxies preserve plain overload status and retry headers',async () => {
+test('Rider proxy preserves plain overload status and retry headers',async () => {
   try {
     for (const status of [429,503]) {
       overload = {status};
       const responses = await Promise.all([
-        fetch(origin + '/admin/api?view=monitoring',{headers:{Cookie:'qavoo_admin=' + staffToken}}),
         fetch(origin + '/rider/api?mode=current',{headers:{Cookie:'qavoo_rider=' + riderToken}}),
         fetch(origin + '/rider/api',{
           method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:'qavoo_rider=' + riderToken},
@@ -831,7 +587,7 @@ test('private tracking requires a case-specific grant and keeps evidence, identi
   });
   const challenge = { action:'SEND_CODE', id:applicationId, phone:'+919876543210' };
   const view = { action:'VIEW', id:applicationId };
-  assert.equal((await post(view, 'qavoo_admin=' + staffToken)).status, 401);
+  assert.equal((await post(view, 'qavoo_staff_session=' + randomBytes(32).toString('hex'))).status, 401);
   assert.equal((await post(challenge, '', 'https://other.invalid')).status, 403);
   const code = await post(challenge);
   assert.deepEqual(await code.json(), { challengeToken:'challenge' });
@@ -853,7 +609,7 @@ test('private tracking requires a case-specific grant and keeps evidence, identi
   assert.equal((await post({ ...view, id:randomUUID() }, cookie)).status, 401);
   assert.equal((await post(view, cookie)).status, 200);
   assert.equal(requests.at(-1).auth, 'Bearer ' + caseToken);
-  assert.equal((await admin(null, cookie)).status, 401);
+  assert.equal((await fetch(origin + '/admin/api',{headers:{Cookie:cookie}})).status,404);
   for (const action of ['CORRECT','REAPPLY','APPEAL']) {
     const body = { action, version:1, ...(action === 'APPEAL' ? { reason:'Please review the new location.' } : { fields:{ address:'New Street 123' } }) };
     const input = { ...body, id:applicationId, reviewerId:'fake' };
@@ -866,7 +622,20 @@ test('private tracking requires a case-specific grant and keeps evidence, identi
   assert.match(logout.headers.get('set-cookie'), /Max-Age=0/);
 });
 
-test('keeps unsynced contacts private and retries only the original request with global access',async () => {
+test('public website has no Admin workspace or staff proxy', async () => {
+  const start = requests.length;
+  for (const path of ['/admin', '/admin/api', '/operations/kitchens/example', '/profile']) {
+    assert.equal((await fetch(origin + path,{redirect:'manual'})).status,404);
+  }
+  const response = await fetch(origin + '/admin/api', {
+    method:'POST', headers:{Origin:origin, 'Content-Type':'application/json'},
+    body:JSON.stringify({action:'LOGIN',email:'local@example.test',password:'Example staff password'}),
+  });
+  assert.equal(response.status,404);
+  assert.ok(requests.slice(start).every(({path}) => !path.startsWith('/admin/')));
+});
+
+test('failed contact delivery preserves the original message in the public submission queue', async () => {
   const path = '/contact';
   const fields = { name:'Local test', email:'test@example.invalid', app:'Qavoo', phone:'9876543210', topic:'Delayed refund', message:'Please check my refund.', consent:'yes' };
   const form = await nativeForm(path, fields);
@@ -879,22 +648,11 @@ test('keeps unsynced contacts private and retries only the original request with
   const html = await (await fetch(receipt)).text();
   assert.match(html,/saved locally/);
   assert.doesNotMatch(html,/Sensitive backend detail|9876543210|test@example/);
-  const challenge = await (await admin({action:'LOGIN',email:'operator@example.test',password})).json();
-  const logged = await admin({...challenge,action:'MFA',code:'123456'});
-  const cookie = logged.headers.get('set-cookie').split(';')[0];
-  const queue = async () => (await fetch(origin + '/admin/api?view=support',{ headers:{ Cookie:cookie } })).json();
-  const sync = { type:'support',action:'SYNC_CONTACTS' };
-  staffScope = 'KITCHEN';
-  assert.equal((await queue()).queuedContacts,undefined);
-  assert.equal((await admin(sync,cookie)).status,403);
-  staffScope = 'GLOBAL';
-  assert.equal((await queue()).queuedContacts,1);
-  assert.deepEqual(await (await admin(sync,cookie)).json(),{remaining:0});
-  assert.deepEqual(requests.at(-1),{ path:'/support/contact',auth:undefined,body:{
-    requestId:form.get('submissionId'), name:fields.name,email:fields.email,phone:'+919876543210',
-    app:'customer', topic:'DELAYED_REFUND',message:fields.message,
-  }});
-  assert.ok((await (await fetch(receipt)).text()).includes(contactId));
-  assert.equal((await queue()).queuedContacts,0);
-  await admin({action:'LOGOUT'},cookie);
+  const store = openSubmissions(databasePath);
+  try {
+    const saved = store.pendingContacts(form.get('submissionId'));
+    assert.equal(saved.length,1);
+    assert.equal(saved[0].fields.message,fields.message);
+    assert.equal(saved[0].fields.customerId,undefined);
+  } finally { store.close(); }
 });
