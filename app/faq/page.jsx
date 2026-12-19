@@ -34,7 +34,7 @@ export default async function FAQPage() {
     defaults[0][1] = 'Qavoo serves ' + cities.join(', ') + '. Set your location in the app to see kitchens in your area.';
   }
   const partnerQuestions = [
-    ['What does it cost to join?', launchTerms + ' ' + effectiveTerms(facts)],
+    ['What does it cost to join?', launchTerms(facts) + ' ' + effectiveTerms(facts)],
     ['Can my restaurant set up its own menu?', onboardingTerms],
     ['Who pays the platform fee?', feeTerms(facts)],
     ['How do I cancel or dispute a setup charge?', 'Launch has no setup charge or recurring payment. If you have an existing service agreement, check its receipt and cancellation terms in Qavoo Partner. Contact support from the app with your receipt reference for a refund or dispute.'],

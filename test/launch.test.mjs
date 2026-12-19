@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launchFacts, effectiveTerms } from '../lib/launch.mjs';
+import { launchFacts, effectiveTerms, launchTerms } from '../lib/launch.mjs';
 
 test('Launch projection requires a genuinely free plan and limits public fields', () => {
   const launch = {id:'LAUNCH',setupPaise:0,monthlyPaise:0,taxPaise:0,totalPaise:0};
@@ -14,4 +14,7 @@ test('Launch projection requires a genuinely free plan and limits public fields'
   }
   assert.equal(launchFacts({...source,termsVersion:'<script>'}),null);
   assert.equal(launchFacts(null),null);
+  const commission = launchFacts({...source,kitchenCommissionBasisPoints:725});
+  assert.equal(commission.commission,'7.25%');
+  assert.match(launchTerms(commission),/7\.25% commission/);
 });

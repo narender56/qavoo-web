@@ -53,10 +53,11 @@ export function EnquiryPage({ path, reference, launch, site = {}, deleteAccount 
               lead="Set your own prices and offers, manage pickup and delivery, and track your monthly settlements."
             />
             <section className="launch-offer" aria-labelledby="launch-heading">
-              <h2 id="launch-heading">{site.publicPlanTitle || 'Start selling for ₹0'}</h2>
+              <h2 id="launch-heading">{site.publicPlanTitle || 'Free self-service setup'}</h2>
               <p>{site.publicPlanDescription || 'Launch · Self-service for every kitchen, including restaurants.'}</p>
               <dl>
-                {[['Application','₹0'],['Setup','₹0'],['Monthly','₹0'],['Order commission','0%']].map(([key,value]) =>
+                {[['Application','₹0'],['Self-service setup','₹0'],['Monthly subscription','None'],
+                  ['Order commission', launch?.commission ?? 'See Partner Payments']].map(([key,value]) =>
                   <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
               </dl>
               {open ? <a className="button" href="#kitchen-application">Join Qavoo for free</a> :

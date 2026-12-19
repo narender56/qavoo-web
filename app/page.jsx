@@ -54,7 +54,7 @@ export default async function HomePage() {
       <section className="wrap partner-callout">
         <div>
           <h2>{site.publicPlanTitle || 'Grow your kitchen with Qavoo'}</h2>
-          <p>{site.publicPlanDescription || 'Launch costs ₹0 to apply, ₹0 to set up yourself and ₹0 per month. Pay 0% order commission during launch, whether you cook at home or run a restaurant.'}</p>
+          <p>{site.publicPlanDescription || 'Apply and set up for free. Qavoo deducts a commission from kitchen earnings on completed orders.'}</p>
         </div>
         <Link className="button button-light" href="/partner">Join Qavoo for free</Link>
       </section>

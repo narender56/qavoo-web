@@ -41,7 +41,7 @@ const api = createBackend(async (req, res) => {
     res.end(JSON.stringify(published ?? {values:{},versions:{}}));
   } else if (req.url === '/commercial/plans') {
     res.end(JSON.stringify({ termsVersion:'pricing-test-v2', terms:'Restricted staff copy', effectiveAt:'2026-03-01T00:00:00Z',
-      gstBasisPoints:500, platformFeePaise:550, offers:[
+      gstBasisPoints:500, platformFeePaise:550, kitchenCommissionBasisPoints:500, offers:[
         { id:'LAUNCH', setupPaise:0,monthlyPaise:0,totalPaise:0,taxPaise:0 },
         { id:'ASSISTED',name:'Private service offer',totalPaise:49900 },
       ] }));
@@ -179,7 +179,7 @@ test('only Launch and current customer fees are public, including on preview-lik
     assert.match(html,/₹5.5 platform fee/);
     if (page !== '/terms') {
       assert.match(html,/pricing-test-v2/);
-      assert.match(html,/₹0/);
+      assert.match(html,/5%/);
     }
     assert.doesNotMatch(html,/Private service offer|Restricted staff copy|Assisted Setup|Restaurant Setup/);
     for (const path of ['/commercial/plans','/published']) {

@@ -11,7 +11,7 @@ export default async function PartnerPaymentTermsPage() {
   const base = policies['/partner/payment-terms'];
   const policy = withPublishedPolicy({ ...base, sections:withOperationalDefaults(base.sections,site) }, site.paymentTerms);
   return <Policy policy={{ ...policy, sections:[
-    ['Launch pricing per kitchen',launchTerms + ' ' + effectiveTerms(facts)],
+    ['Pricing per kitchen',launchTerms(facts) + ' ' + effectiveTerms(facts)],
     ['Choosing your plan',onboardingTerms],
     ['What customers pay',feeTerms(facts)],
     ['Existing agreements', 'Launch does not renew into a paid plan. Your accepted terms and receipts stay attached to the original agreement. Check your service scope, tax breakdown and total in Qavoo Partner before accepting any change.'],
