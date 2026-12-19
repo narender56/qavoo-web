@@ -441,7 +441,22 @@ export function RiderWorkspace() {
     return false;
   }
 
+  const [locating, setLocating] = useState(false);
   const rider = data?.rider;
+  function shareDispatchLocation() {
+    if (!navigator.geolocation) { fail('Location is unavailable. You can still receive offers in your zone.'); return; }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(async ({coords,timestamp}) => {
+      try {
+        const shared = await run({action:'DISPATCH_LOCATION',version:rider.version,lat:coords.latitude,lng:coords.longitude,
+          observedAt:new Date(timestamp + (data.clockOffset ?? 0)).toISOString()});
+        if (shared) confirmUpdate('Approximate location shared for five minutes.');
+      } finally { setLocating(false); }
+    },() => {
+      setLocating(false);
+      fail('Location permission or position is unavailable. You can still receive offers in your zone.');
+    },{timeout:10000,maximumAge:0});
+  }
   return <div className="rider-shell">
     <header className="rider-header"><a href="/" aria-label="Qavoo home">Qavoo <span>Rider</span></a>
       {rider && <button type="button" disabled={busy} onClick={async () => {
@@ -467,6 +482,16 @@ export function RiderWorkspace() {
             onClick={() => run({action:'AVAILABILITY',version:rider.version,available:!rider.availability})}>
             {rider.availability ? 'Go unavailable' : 'Go available'}</button>
         </div>
+        {rider.dispatchLocationEnabled && rider.availability && !data.activeJob && <div className="rider-card rider-line">
+          <div><strong>Dispatch location</strong><p>Share an approximate location for five minutes to receive offers near a pickup.</p></div>
+          <div>
+            <button type="button" disabled={busy || stale || locating} onClick={shareDispatchLocation}>
+              {locating ? 'Getting location…' : rider.dispatchLocationExpiresAt ? 'Refresh location' : 'Share location'}
+            </button>
+            {rider.dispatchLocationExpiresAt && <button type="button" disabled={busy || stale || locating}
+              onClick={() => run({action:'DISPATCH_LOCATION_OFF',version:rider.version})}>Stop sharing</button>}
+          </div>
+        </div>}
         {rider.status === 'SUSPENDED' && <p className="rider-note" role="status">Rider access is restricted. Contact Qavoo about any current trip.</p>}
         {stale && <div className="rider-note" role="status">
           <strong>{stale === 'busy' ? 'Service busy' : stale === 'offline' ? 'Connection interrupted' : 'Trip status unverified'}</strong>
