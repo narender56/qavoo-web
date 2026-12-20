@@ -398,13 +398,15 @@ test('shows clearly labelled price comparisons with matching savings', async () 
   }
 });
 
-test('accepts account deletion requests through a direct Contact Us link', async () => {
+test('keeps general Contact focused on support and accepts direct account deletion requests', async () => {
   const contact = await fetch(origin + '/contact');
   const contactHtml = await contact.text();
-  assert.match(contactHtml, /href="mailto:qavooapp@gmail\.com">qavooapp@gmail\.com<\/a>/);
-  const [, callout] = contactHtml.match(/<section class="contact-deletion"[^>]*>(.*?)<\/section>/s);
-  assert.match(callout, /href="\/contact\?topic=delete-account"[^>]*>Request account deletion/);
-  assert.match(callout, /<strong>Settings<\/strong>/);
+  const [, main] = contactHtml.match(/<main\b[^>]*>(.*?)<\/main>/s);
+  const [, footer] = contactHtml.match(/<footer\b[^>]*>(.*?)<\/footer>/s);
+  assert.match(main, /href="mailto:qavooapp@gmail\.com">qavooapp@gmail\.com<\/a>/);
+  assert.match(main, /<h2>Send a message<\/h2>/);
+  assert.doesNotMatch(main, /href="\/contact\?topic=delete-account"/);
+  assert.match(footer, /href="\/contact\?topic=delete-account"[^>]*>Request account deletion/);
   const moveForm = await fetch(origin + '/contact?topic=kitchen-location');
   assert.match(await moveForm.text(), /<option selected="">Kitchen or partnership<\/option>/);
   const privacyForm = await fetch(origin + '/contact?topic=privacy-request');

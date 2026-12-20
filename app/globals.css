@@ -161,10 +161,6 @@ details p { margin-top: .55rem; color: var(--muted); }
 .form-errors ul { padding-left: 1.15rem; margin-block: .2rem; }
 .office { padding: 1.2rem; border-left: 3px solid var(--coral); margin-top: 1.7rem; background: var(--blush); }
 .office p { margin-block: .55rem; }
-.contact-deletion { margin-top: 1.25rem; padding: 1.1rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--blush); }
-.contact-deletion h2 { font-size: 1.25rem; letter-spacing: -.025em; }
-.contact-deletion .button { margin-block: .65rem; }
-.contact-deletion p { color: var(--muted); }
 .reference { background: var(--blush); border-radius: .5rem; padding: .6rem .85rem; margin-top: 1.15rem; width: fit-content; overflow-wrap: anywhere; max-width: 100%; }
 
 @media (max-width: 48rem) {

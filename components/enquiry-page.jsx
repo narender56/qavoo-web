@@ -4,7 +4,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { submitEnquiry } from '../app/actions';
 import { openSubmissions, submissionIdPattern } from '../lib/submissions.mjs';
-import { accountDeletionUrl } from '../lib/contact-topics.mjs';
 import { acceptingApplications, registrationNotice } from '../lib/published-site.mjs';
 import { AppStoreLinks } from './app-store-links';
 import { EnquiryForm } from './enquiry-form';
@@ -102,11 +101,6 @@ export function EnquiryPage({ path, reference, launch, site = {}, deleteAccount 
         ) : (
           <>
             <h1>Contact us</h1>
-            <section className="contact-deletion" aria-labelledby="account-deletion">
-              <h2 id="account-deletion">Delete your account</h2>
-              <Link className="button" href={accountDeletionUrl}>Request account deletion</Link>
-              <p>Use this form for Qavoo or Qavoo Partner. In either app, open <strong>Settings</strong> from your profile and tap <strong>Request account deletion</strong>.</p>
-            </section>
             <p className="lead">
               For orders, payments, or other questions, use the contact form or email{' '}
               <a href={'mailto:' + (site.contactEmail || 'qavooapp@gmail.com')}>{site.contactEmail || 'qavooapp@gmail.com'}</a>.
