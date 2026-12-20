@@ -24,7 +24,10 @@ const contactId = randomUUID();
 let apiError;
 let overload;
 let published;
+let verifyOnboardingPhone = false;
 const onboardingId = randomUUID();
+const onboardingChallenge = randomBytes(32).toString('hex');
+const onboardingPhoneProof = randomBytes(32).toString('hex');
 const api = createBackend(async (req, res) => {
   let payload = '';
   for await (const chunk of req) payload += chunk;
@@ -41,7 +44,8 @@ const api = createBackend(async (req, res) => {
   } else if (req.url === '/published') {
     res.end(JSON.stringify(published ?? {values:{},versions:{}}));
   } else if (req.url === '/capabilities') {
-    res.end(JSON.stringify({features:['partnerOnboardingRequests']}));
+    res.end(JSON.stringify({features:['partnerOnboardingRequests',
+      ...(verifyOnboardingPhone ? ['onboardingPhoneVerification'] : [])]}));
   } else if (req.url === '/commercial/plans') {
     res.end(JSON.stringify({ termsVersion:'pricing-test-v2', terms:'Restricted staff copy', effectiveAt:'2026-03-01T00:00:00Z',
       gstBasisPoints:500, platformFeePaise:550, kitchenCommissionBasisPoints:500, offers:[
@@ -50,10 +54,27 @@ const api = createBackend(async (req, res) => {
       ] }));
   } else if (req.url === '/support/contact') {
     res.end(JSON.stringify({ id:contactId, status:'RECEIVED' }));
+  } else if (req.url === '/partner/onboarding-verification') {
+    const body = JSON.parse(payload);
+    if (body.action === 'SEND_CODE' && body.phone === '+919876543214') {
+      res.statusCode = 429;
+      res.setHeader('retry-after','17');
+      res.end(JSON.stringify({code:'OTP_COOLDOWN'}));
+    } else if (body.action === 'SEND_CODE') {
+      res.end(JSON.stringify({challengeToken:onboardingChallenge,retryAfterSeconds:30}));
+    } else if (body.challengeToken === onboardingChallenge && body.code === '731942') {
+      res.end(JSON.stringify({phoneProof:onboardingPhoneProof,expiresAt:'2030-01-01T00:00:00.000Z'}));
+    } else {
+      res.statusCode = 401;
+      res.end(JSON.stringify({code:'OTP_INVALID'}));
+    }
   } else if (req.url === '/partner/onboarding-requests') {
     if (published?.values?.registrationEnabled === false) {
       res.statusCode = 409;
       res.end(JSON.stringify({code:'REGISTRATION_PAUSED'}));
+    } else if (verifyOnboardingPhone && JSON.parse(payload).phoneProof !== onboardingPhoneProof) {
+      res.statusCode = 409;
+      res.end(JSON.stringify({code:'ONBOARDING_PHONE_PROOF_REQUIRED'}));
     } else res.end(JSON.stringify({id:onboardingId,status:'RECEIVED'}));
   } else if (req.url === '/rider/auth') {
     res.end(JSON.stringify({token:riderToken,rider:{id:'rider-test'}}));
@@ -533,6 +554,52 @@ test('short website enquiry shows published pricing and sends only request detai
   assert.ok(!requests.slice(start).some(req=>['/partner/applications','/partner/location/verify'].includes(req.path)));
   const store = openSubmissions(databasePath);
   try { assert.equal(store.has('/partner',form.get('submissionId')),false); } finally { store.close(); }
+});
+
+test('website signup verifies through a same-origin route and forwards proof only on final send', async () => {
+  verifyOnboardingPhone = true;
+  try {
+    assert.match(await (await fetch(origin + '/partner')).text(), /Send verification code/);
+    const form = await nativeForm('/partner', {
+      name:'Test owner',phone:'9876543210',kitchen:'Fixture Kitchen',locality:'Hyderabad',consent:'yes',
+    });
+    const requestId = form.get('submissionId');
+    const phone = '+919876543210';
+    const start = requests.length;
+    const send = {action:'SEND_CODE',requestId,phone};
+    const post = (body, site = origin) => fetch(origin + '/partner/verify-phone', {
+      method:'POST', headers:{Origin:site,'Content-Type':'application/json'}, body:JSON.stringify(body),
+    });
+    assert.equal((await post(send,'https://different.example')).status,403);
+    assert.equal(requests.length,start);
+    const challenge = await post({...send, source:'app', kind:'APPLICATION'});
+    assert.equal(challenge.headers.get('cache-control'),'private, no-store');
+    assert.deepEqual(await challenge.json(),{challengeToken:onboardingChallenge,retryAfterSeconds:30});
+    assert.deepEqual(requests.at(-1),{path:'/partner/onboarding-verification',auth:undefined,body:{...send,source:'web'}});
+    const limited = await post({...send,phone:'+919876543214'});
+    assert.equal(limited.status,429);
+    assert.equal(limited.headers.get('retry-after'),'17');
+    const verify = {...send,action:'VERIFY_CODE',challengeToken:onboardingChallenge};
+    const wrong = await post({...verify,code:'000000'});
+    assert.equal(wrong.status,401);
+    assert.match((await wrong.json()).error,/didn’t match/);
+    const valid = await (await post({...verify,code:'731942'})).json();
+    assert.equal(valid.phoneProof,onboardingPhoneProof);
+    assert.ok(!requests.slice(start).some(request=>request.path === '/partner/onboarding-requests'));
+    const missing = await (await submit('/partner',form)).text();
+    assert.match(missing,/Verify the mobile number before sending your request/);
+    assert.doesNotMatch(missing,/Request received/);
+    form.set('phoneProof',valid.phoneProof);
+    const receipt = await (await submit('/partner',form)).text();
+    assert.match(receipt,/Request received/);
+    assert.ok(!receipt.includes(onboardingPhoneProof));
+    const forwarded = requests.findLast(request => request.path === '/partner/onboarding-requests');
+    assert.equal(forwarded.body.requestId,requestId);
+    assert.equal(forwarded.body.phoneProof,onboardingPhoneProof);
+    assert.equal(forwarded.body.code,undefined);
+  } finally {
+    verifyOnboardingPhone = false;
+  }
 });
 
 test('rider uses a separate HttpOnly session and local scoped requests', async () => {

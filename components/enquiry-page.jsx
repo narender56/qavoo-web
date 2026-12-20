@@ -20,7 +20,7 @@ function getReceipt(path, reference) {
   }
 }
 
-export function EnquiryPage({ path, reference, launch, site = {}, deleteAccount = false, initialTopic }) {
+export function EnquiryPage({ path, reference, launch, site = {}, deleteAccount = false, initialTopic, phoneVerification }) {
   const partner = path === '/partner';
   const open = !partner || acceptingApplications(site);
   const receipt = !partner && getReceipt(path, reference);
@@ -55,7 +55,7 @@ export function EnquiryPage({ path, reference, launch, site = {}, deleteAccount 
       </div>
       <div className="partner-form">
         {open ? <EnquiryForm
-          path={path} action={submitEnquiry.bind(null,path,false)} submissionId={randomUUID()}
+          path={path} action={submitEnquiry.bind(null,path,false)} submissionId={randomUUID()} phoneVerification={phoneVerification}
         /> : <section id="kitchen-application" className="form-card">
           <h2>New applications paused</h2><p>{registrationNotice(site)}</p>
           <Link className="button button-outline" href="/contact">Contact us</Link>

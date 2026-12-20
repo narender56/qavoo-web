@@ -81,6 +81,10 @@ body:has(.partner-signup,.partner-related) .wordmark::after {
 .partner-signup .button,.partner-related .button { min-height:44px; font-size:.85rem; border-radius:10px; padding:.55rem .85rem; }
 .partner-signup .button-outline,.partner-related .button-outline { border-color:var(--partner-line); color:var(--partner-ink); }
 .partner-signup .button-outline:hover,.partner-related .button-outline:hover { background:var(--partner-soft); color:var(--red-deep); }
+.signup-phone-verification { display:grid; justify-items:start; gap:.55rem; margin-top:-.4rem; }
+.signup-phone-verification .field { width:min(100%,16rem); }
+.signup-phone-verification :is(p,.partner-links) { margin:0; }
+.signup-phone-verification [role="alert"] { color:var(--red-deep); }
 .partner-related { color:var(--partner-ink); width:min(100% - 2rem,44rem); padding-block:clamp(1.4rem,4vw,2.75rem); }
 .partner-related h1 { font-size:clamp(1.75rem,4vw,2.9rem); letter-spacing:-.045em; line-height:1.12; }
 .partner-related h2 { font-size:1.16rem; letter-spacing:-.02em; line-height:1.3; }

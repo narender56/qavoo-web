@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { Fragment, useActionState } from 'react';
+import { Fragment, useActionState, useState } from 'react';
 import { accountApps, accountDeletionUrl, contactTopics } from '../lib/contact-topics.mjs';
 import { Field } from './kitchen-fields';
+import { PartnerPhoneVerification } from './partner-phone-verification';
 
 function MobileNumber({ label, value, required = true }) {
   return (
@@ -27,7 +28,7 @@ function MobileNumber({ label, value, required = true }) {
   );
 }
 
-export function EnquiryForm({ path, action, submissionId, deleteAccount, initialTopic }) {
+export function EnquiryForm({ path, action, submissionId, deleteAccount, initialTopic, phoneVerification = false }) {
   const partner = path === '/partner';
   const title = deleteAccount ? 'Account deletion request' : partner ? 'Request onboarding' : 'Send a message';
   const submitLabel = deleteAccount ? 'Submit deletion request' : partner ? 'Send request' : 'Send message';
@@ -37,6 +38,8 @@ export function EnquiryForm({ path, action, submissionId, deleteAccount, initial
     submissionId,
     revision: submissionId,
   }, deleteAccount ? accountDeletionUrl : path);
+  const [verified, setVerified] = useState(null);
+  const verificationKey = state.verificationReset ?? state.submissionId;
   if (partner && state.reference) {
     return (
       <section className="form-card" role="status">
@@ -66,12 +69,27 @@ export function EnquiryForm({ path, action, submissionId, deleteAccount, initial
       <div hidden>
         <label>Leave blank<input name="companyWebsite" tabIndex={-1} autoComplete="off" /></label>
       </div>
-      <Fragment key={state.revision}>
+      <Fragment key={'contact-' + state.revision}>
         <Field values={values} name="name" label={partner ? "Your name" : "Full name"} autoComplete="name" maxLength={100} required />
         <Field values={values} name="email" label={deleteAccount ? 'Email for follow-up' : partner ? 'Email address (optional)' : 'Email address'} type="email" autoComplete="email" maxLength={254} required={!partner} />
-        {(partner || deleteAccount) && (
+        {((partner && !phoneVerification) || deleteAccount) && (
           <MobileNumber label={deleteAccount ? 'Mobile number used to sign in' : 'Indian mobile number'} value={values.phone} />
         )}
+      </Fragment>
+      {partner && phoneVerification && <PartnerPhoneVerification
+        key={'phone-' + verificationKey}
+        requestId={state.submissionId}
+        value={values.phone}
+        disabled={pending}
+        onVerified={(proof, changedNumber) => {
+          setVerified(proof ? verificationKey : null);
+          if (changedNumber) {
+            const consent = document.getElementById('kitchen-application')?.elements.namedItem('consent');
+            if (consent) consent.checked = false;
+          }
+        }}
+      />}
+      <Fragment key={'details-' + state.revision}>
         {deleteAccount ? (
           <label className="field">
             Which app is this account for?
@@ -128,7 +146,7 @@ export function EnquiryForm({ path, action, submissionId, deleteAccount, initial
           </span>
         </label>
       </Fragment>
-      <button className="button" type="submit" disabled={pending}>
+      <button className="button" type="submit" disabled={pending || (phoneVerification && verified !== verificationKey)}>
         {pending ? 'Sending…' : submitLabel}
       </button>
     </form>
