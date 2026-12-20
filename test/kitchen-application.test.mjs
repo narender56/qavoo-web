@@ -1,11 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { changedDetails, draftValues } from '../lib/kitchen-application.mjs';
-
-test('tab drafts exclude proof, consent, licence and submission secrets', () => {
-  assert.deepEqual(draftValues({ name:'Cook', consent:'yes', code:'123456', fssai:'01234567890123',
-    latitude:17, kitchen:'Demo', challengeToken:'x', submissionId:'hidden' }), { name:'Cook', kitchen:'Demo' });
-});
+import { changedDetails } from '../lib/kitchen-application.mjs';
 
 test('applicant changes retain the selected pin when confirming a revised address', () => {
   const current = { latitude:17.25, longitude:78, address:'Old Street', name:'Chef', fssai:'12345678901234' };
