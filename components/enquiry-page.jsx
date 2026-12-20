@@ -8,7 +8,6 @@ import { accountDeletionUrl } from '../lib/contact-topics.mjs';
 import { acceptingApplications, registrationNotice } from '../lib/published-site.mjs';
 import { AppStoreLinks } from './app-store-links';
 import { EnquiryForm } from './enquiry-form';
-import { PartnerWizard } from './partner-wizard';
 import { Intro } from './intro';
 
 function getReceipt(path, reference) {
@@ -21,7 +20,7 @@ function getReceipt(path, reference) {
   }
 }
 
-export function EnquiryPage({ path, reference, launch, site = {}, deleteAccount = false, initialTopic, partnerWizard }) {
+export function EnquiryPage({ path, reference, launch, site = {}, deleteAccount = false, initialTopic }) {
   const partner = path === '/partner';
   const open = !partner || acceptingApplications(site);
   const receipt = !partner && getReceipt(path, reference);
@@ -51,11 +50,11 @@ export function EnquiryPage({ path, reference, launch, site = {}, deleteAccount 
           title={<>Grow your kitchen <em>with Qavoo</em></>}
           lead="Set your own prices and offers, manage pickup and delivery, and track your monthly settlements."
         />
-        {open ? <a className="partner-start" href="#kitchen-application">Join Qavoo for free <span aria-hidden="true">↓</span></a> :
+        {open ? <a className="partner-start" href="#kitchen-application">Request onboarding <span aria-hidden="true">↓</span></a> :
           <Link className="partner-start" href="/partner/track">Track an existing application</Link>}
       </div>
       <div className="partner-form">
-        {open && partnerWizard ? <PartnerWizard {...partnerWizard} submissionId={randomUUID()}/> : open ? <EnquiryForm
+        {open ? <EnquiryForm
           path={path} action={submitEnquiry.bind(null,path,false)} submissionId={randomUUID()}
         /> : <section id="kitchen-application" className="form-card">
           <h2>New applications paused</h2><p>{registrationNotice(site)}</p>
@@ -63,11 +62,11 @@ export function EnquiryPage({ path, reference, launch, site = {}, deleteAccount 
         </section>}
       </div>
       <aside className="partner-context" aria-label="Partner signup information">
-        <section className="launch-offer" aria-labelledby="launch-heading">
+        <section className="launch-offer" id="partner-pricing" aria-labelledby="launch-heading">
           <h2 id="launch-heading">{site.publicPlanTitle || 'Free self-service setup'}</h2>
           <p>{site.publicPlanDescription || 'Launch · Self-service for every kitchen, including restaurants.'}</p>
           <dl>
-            {[['Application','₹0'],['Self-service setup','₹0'],['Monthly subscription','None'],
+            {[['Onboarding request','Free'],['Self-service setup','₹0'],['Monthly subscription','None'],
               ['Order commission', launch?.commission ?? 'See Partner Payments']].map(([key,value]) =>
               <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
           </dl>
@@ -75,7 +74,7 @@ export function EnquiryPage({ path, reference, launch, site = {}, deleteAccount 
           <small>{effectiveTerms(launch)}</small>
           <div className="partner-links"><Link href="/partner/payment-terms">Payment terms</Link><Link href="/faq#partner-settlements">Partner FAQ</Link></div>
         </section>
-        <p className="launch-next">We’ll verify your phone and kitchen location before you can sign in. After approval, choose Launch in Qavoo Partner and complete payout verification. Request any address changes in the app.</p>
+        <p className="launch-next">Our onboarding team will contact you to help set up your kitchen. After approval, use Qavoo Partner to set up payouts and start receiving orders.</p>
         <AppStoreLinks site={site} partner />
         <Image className="form-photo" src="/assets/kitchen.jpg" alt="A home-cooked meal being prepared" width={504} height={504} unoptimized />
       </aside>

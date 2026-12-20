@@ -106,10 +106,19 @@ body:has(.partner-signup,.partner-related) .wordmark::after {
 .partner-signup .button-outline:hover,.partner-related .button-outline:hover { background:var(--partner-soft); color:var(--red-deep); }
 .apply-map { display:grid; gap:.6rem; }
 .apply-map .button { justify-self:start; }
-.apply-map gmp-place-autocomplete { width:100%; }
-.apply-map-preview { position:relative; min-width:0; height:clamp(184px,35vw,245px); border-radius:12px; overflow:hidden; background:var(--partner-soft); }
-.apply-map-pin { position:absolute; width:18px; height:18px; background:var(--red); border:2px solid white;
-  border-radius:50% 50% 50% 0; rotate:-45deg; translate:-50% -86%; pointer-events:none; box-shadow:0 2px 6px #37121b45; }
+.apply-map-search { display:flex; flex-wrap:wrap; gap:.55rem; align-items:end; }
+.apply-map-search .field { flex:1 1 12rem; min-width:0; }
+.apply-map-preview { position:relative; min-width:0; height:clamp(256px,52dvh,544px); border-radius:12px; overflow:hidden; background:var(--partner-soft); }
+.apply-map-pin { position:absolute; display:grid; place-items:center; width:34px; height:34px;
+  transform:translate(-50%,calc(-100% - 7px)); border:2px solid white; border-radius:50%; background:#d71946;
+  box-shadow:0 2px 6px #65112e55; color:white; font:800 17px/1 system-ui,sans-serif; pointer-events:none; }
+.apply-map-pin::after { position:absolute; top:calc(100% - 2px); left:50%; width:14px; height:11px;
+  transform:translateX(-50%); background:#d71946; clip-path:polygon(0 0,100% 0,50% 100%); content:""; }
+.apply-location-match { display:grid; gap:.45rem; border:1px solid var(--partner-line); border-radius:12px;
+  padding:.75rem; overflow-wrap:anywhere; }
+.apply-location-match .button { justify-self:start; }
+.apply-map-error { display:grid; gap:.45rem; }
+.apply-map-error a { justify-self:start; }
 .apply-uploads { display:grid; gap:.65rem; border:1px solid var(--partner-line); padding:.8rem; border-radius:12px; min-width:0; }
 .apply-uploads p { color:var(--partner-muted); font-size:.83rem; margin-top:.15rem; }
 .apply-files,.apply-terms { list-style:none; margin:0; padding:0; }

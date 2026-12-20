@@ -1,58 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { Fragment, useActionState, useEffect, useRef, useState } from 'react';
+import { Fragment, useActionState } from 'react';
 import { accountApps, accountDeletionUrl, contactTopics } from '../lib/contact-topics.mjs';
-
-import { Field, KitchenFields } from './kitchen-fields';
-import { draftKey, draftValues } from '../lib/kitchen-application.mjs';
-
-function Draft({ form, pending }) {
-  const [available, setAvailable] = useState(false);
-  const [message, setMessage] = useState('');
-  function read() {
-    try {
-      const draft = JSON.parse(sessionStorage.getItem(draftKey));
-      if (draft?.until > Date.now()) return draftValues(draft.values);
-      sessionStorage.removeItem(draftKey);
-    } catch { setMessage('Drafts unavailable in this browser.'); }
-  }
-  useEffect(() => { setAvailable(!!read()); }, []);
-  function save() {
-    const values = draftValues(Object.fromEntries(new FormData(form.current)));
-    try {
-      sessionStorage.setItem(draftKey, JSON.stringify({ until: Date.now() + 1800000, values }));
-      setAvailable(true);
-      setMessage('Draft saved in this tab for 30 minutes.');
-    } catch { setMessage('Could not save your draft.'); }
-  }
-  function restore() {
-    const values = read();
-    if (!values) {
-      setAvailable(false);
-      return setMessage('This draft expired.');
-    }
-    for (const [key, value] of Object.entries(values)) form.current.elements.namedItem(key).value = value;
-    form.current.elements.namedItem('consent').checked = false;
-    form.current.elements.namedItem('fssai').value = '';
-    setMessage('Draft restored. Check the details and add your FSSAI number if applicable.');
-  }
-  function discard() {
-    try {
-      sessionStorage.removeItem(draftKey);
-      setAvailable(false);
-      setMessage('Saved draft removed. Your form is unchanged.');
-    } catch { setMessage('Could not remove the draft.'); }
-  }
-  return <div className="application-draft">
-    <p>Save contact and kitchen details in this tab for 30 minutes on a private device. Your licence number and consent stay out of the draft.</p>
-    <div><button type="button" disabled={pending} onClick={save}>{available ? 'Update draft' : 'Save draft'}</button>
-      {available && <><button type="button" disabled={pending} onClick={restore}>Restore draft</button>
-        <button type="button" disabled={pending} onClick={discard}>Discard draft</button></>}
-    </div>
-    <span role="status">{message}</span>
-  </div>;
-}
+import { Field } from './kitchen-fields';
 
 function MobileNumber({ label, value, required = true }) {
   return (
@@ -78,37 +29,32 @@ function MobileNumber({ label, value, required = true }) {
 
 export function EnquiryForm({ path, action, submissionId, deleteAccount, initialTopic }) {
   const partner = path === '/partner';
-  const title = deleteAccount ? 'Account deletion request' : partner ? 'Kitchen partner application' : 'Send a message';
-  const submitLabel = deleteAccount ? 'Submit deletion request' : partner ? 'Send application' : 'Send message';
+  const title = deleteAccount ? 'Account deletion request' : partner ? 'Request onboarding' : 'Send a message';
+  const submitLabel = deleteAccount ? 'Submit deletion request' : partner ? 'Send request' : 'Send message';
   const [state, formAction, pending] = useActionState(action, {
     errors: [],
     values: initialTopic ? { topic: initialTopic } : {},
     submissionId,
     revision: submissionId,
   }, deleteAccount ? accountDeletionUrl : path);
-  const form = useRef(null);
-  useEffect(() => {
-    if (partner && state.reference) {
-      try { sessionStorage.removeItem(draftKey); } catch { /* Storage is disabled. */ }
-    }
-  }, [partner, state.reference]);
   if (partner && state.reference) {
     return (
       <section className="form-card" role="status">
-        <h2>Application received</h2>
-        <p>Verify your number to see the current status. You can sign in to Qavoo Partner with this mobile number after approval.</p>
-        <p>Keep this reference for follow-up.</p>
+        <h2>Request received</h2>
+        <p>Our onboarding team will contact you. Keep this reference for follow-up.</p>
         <p className="reference">{state.reference}</p>
-        <Link className="button" href="/partner/track">Track application</Link>
       </section>
     );
   }
   const { errors, values } = state;
 
   return (
-    <form ref={form} id={partner ? "kitchen-application" : undefined} className="form-card" action={formAction}>
+    <form id={partner ? "kitchen-application" : undefined} className="form-card" action={formAction}>
       <h2>{title}</h2>
-      {partner && <Link href="/partner/track">Already applied? Track your application →</Link>}
+      {partner && <div className="partner-links">
+        <a href="#partner-pricing">View pricing</a>
+        <Link href="/partner/track">Track an existing application</Link>
+      </div>}
       <p className="form-note">All fields are required unless marked optional.</p>
       {errors.length > 0 && (
         <div className="form-errors" role="alert">
@@ -121,8 +67,8 @@ export function EnquiryForm({ path, action, submissionId, deleteAccount, initial
         <label>Leave blank<input name="companyWebsite" tabIndex={-1} autoComplete="off" /></label>
       </div>
       <Fragment key={state.revision}>
-        <Field values={values} name="name" label="Full name" autoComplete="name" maxLength={100} required />
-        <Field values={values} name="email" label={deleteAccount ? 'Email for follow-up' : 'Email address'} type="email" autoComplete="email" maxLength={254} required />
+        <Field values={values} name="name" label={partner ? "Your name" : "Full name"} autoComplete="name" maxLength={100} required />
+        <Field values={values} name="email" label={deleteAccount ? 'Email for follow-up' : partner ? 'Email address (optional)' : 'Email address'} type="email" autoComplete="email" maxLength={254} required={!partner} />
         {(partner || deleteAccount) && (
           <MobileNumber label={deleteAccount ? 'Mobile number used to sign in' : 'Indian mobile number'} value={values.phone} />
         )}
@@ -135,7 +81,20 @@ export function EnquiryForm({ path, action, submissionId, deleteAccount, initial
             </select>
           </label>
         ) : partner ? (
-          <KitchenFields values={values} />
+          <>
+            <Field values={values} name="kitchen" label="Kitchen name" maxLength={100} required />
+            <Field values={values} name="locality" label="Area and city" placeholder="Jubilee Hills, Hyderabad" maxLength={120} required />
+            <label className="field">Onboarding help (optional)
+              <select name="helpTopic" defaultValue={values.helpTopic ?? ''}>
+                <option value="">No help needed</option>
+                <option value="FSSAI">FSSAI registration or licensing</option>
+                <option value="OTHER">Other setup help</option>
+              </select>
+            </label>
+            <label className="field">Additional details (optional)
+              <textarea name="helpNote" rows={2} maxLength={500} defaultValue={values.helpNote ?? ''}/>
+            </label>
+          </>
         ) : (
           <>
             <label className="field">
@@ -163,13 +122,12 @@ export function EnquiryForm({ path, action, submissionId, deleteAccount, initial
           <input name="consent" type="checkbox" value="yes" defaultChecked={values.consent === 'yes'} required />
           <span>
             {deleteAccount ? 'I want to request deletion of this account and its associated personal data.' : partner
-              ? 'I agree to verification of my application and publication of my approved kitchen address for customers.'
+              ? 'I agree that Qavoo can contact me about kitchen onboarding.'
               : 'I agree that Qavoo can use these details to respond.'}{' '}
             <Link href="/privacy">Read the privacy notice</Link>.
           </span>
         </label>
       </Fragment>
-      {partner && <Draft form={form} pending={pending}/>}
       <button className="button" type="submit" disabled={pending}>
         {pending ? 'Sending…' : submitLabel}
       </button>

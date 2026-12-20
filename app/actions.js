@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { hostedWebsite } from '../lib/service-origin.mjs';
 import { contactBody, forwardContacts } from '../lib/support-outbox.mjs';
 import { partnerApi } from '../lib/partner-api.mjs';
-import { acceptingApplications, publishedSite, registrationNotice } from '../lib/published-site.mjs';
+import { publishedSite, registrationNotice } from '../lib/published-site.mjs';
 import { formPath, openSubmissions, submissionIdPattern, validateSubmission } from '../lib/submissions.mjs';
 
 export async function submitEnquiry(path, deleteAccount, _previous, fields) {
@@ -17,20 +17,17 @@ export async function submitEnquiry(path, deleteAccount, _previous, fields) {
   if (errors.length) return nextState;
 
   if (path === '/partner') {
-    const site = await publishedSite();
-    if (!acceptingApplications(site)) return { ...nextState, errors:[registrationNotice(site)] };
-    const { name, email, phone, kitchen, cuisine, locality, address, mapLink, fssai } = values;
-    const { data, error } = await partnerApi('/partner/applications', {
-      requestId: submissionId, source: 'web', consent: true,
-      name, email, phone: '+91' + phone, kitchen, cuisine, locality, address,
-      ...(values.businessType && { businessType: values.businessType }),
-      ...(values.taxStatus && { taxStatus: values.taxStatus }),
-      ...(mapLink && { mapLink }), ...(fssai && { fssai }),
+    const {name,email,phone,kitchen,locality,helpTopic,helpNote} = values;
+    const {data,error,code} = await partnerApi('/partner/onboarding-requests', {
+      requestId:submissionId,source:'web',consent:true,name,phone:'+91'+phone,kitchen,locality,
+      ...(email && {email}),
+      ...((helpTopic || helpNote) && {help:{topic:helpTopic || 'OTHER',...(helpNote && {note:helpNote})}}),
     });
-    if (data?.status !== 'PENDING' || typeof data.id !== 'string' || !data.id) {
-      return { ...nextState, errors: [error || 'We could not confirm submission. Please try again.'] };
+    if (code === 'REGISTRATION_PAUSED') return { ...nextState, errors:[registrationNotice(await publishedSite())] };
+    if (data?.status !== 'RECEIVED' || !submissionIdPattern.test(data.id ?? '')) {
+      return { ...nextState, errors:[error || 'We could not confirm submission. Please try again.'] };
     }
-    return { reference: data.id };
+    return {reference:data.id};
   }
 
   if (hostedWebsite()) {

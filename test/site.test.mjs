@@ -24,7 +24,7 @@ const contactId = randomUUID();
 let apiError;
 let overload;
 let published;
-let steppedSignup = false;
+const onboardingId = randomUUID();
 const api = createBackend(async (req, res) => {
   let payload = '';
   for await (const chunk of req) payload += chunk;
@@ -41,7 +41,7 @@ const api = createBackend(async (req, res) => {
   } else if (req.url === '/published') {
     res.end(JSON.stringify(published ?? {values:{},versions:{}}));
   } else if (req.url === '/capabilities') {
-    res.end(JSON.stringify({features:steppedSignup ? ['partnerSignupWizard'] : []}));
+    res.end(JSON.stringify({features:['partnerOnboardingRequests']}));
   } else if (req.url === '/commercial/plans') {
     res.end(JSON.stringify({ termsVersion:'pricing-test-v2', terms:'Restricted staff copy', effectiveAt:'2026-03-01T00:00:00Z',
       gstBasisPoints:500, platformFeePaise:550, kitchenCommissionBasisPoints:500, offers:[
@@ -50,8 +50,11 @@ const api = createBackend(async (req, res) => {
       ] }));
   } else if (req.url === '/support/contact') {
     res.end(JSON.stringify({ id:contactId, status:'RECEIVED' }));
-  } else if (req.url === '/partner/applications') {
-    res.end(JSON.stringify({ id: applicationId, status: 'PENDING', ...(steppedSignup && {receiptDelivery:'QUEUED'}) }));
+  } else if (req.url === '/partner/onboarding-requests') {
+    if (published?.values?.registrationEnabled === false) {
+      res.statusCode = 409;
+      res.end(JSON.stringify({code:'REGISTRATION_PAUSED'}));
+    } else res.end(JSON.stringify({id:onboardingId,status:'RECEIVED'}));
   } else if (req.url === '/rider/auth') {
     res.end(JSON.stringify({token:riderToken,rider:{id:'rider-test'}}));
   } else if (req.url.split('?')[0] === '/rider/jobs') {
@@ -148,7 +151,7 @@ test('renders all public pages with footer navigation and a header wordmark that
   const pages = [
     ['/', /Home-cooked food\./], ['/about', /Our mission/],
     ['/faq', /Frequently asked questions/], ['/contact', /id="office"/],
-    ['/partner', /Kitchen partner application/], ['/terms', /Terms and conditions/],
+    ['/partner', /Request onboarding/], ['/terms', /Terms and conditions/],
     ['/partner/payment-terms', /Partner payment and settlement terms/],
     ['/privacy', /Website privacy notice/],
     ['/privacy/customer', /Qavoo Customer Privacy Policy/],
@@ -193,7 +196,7 @@ test('only Launch and current customer fees are public, including on preview-lik
   try {
     const fallback = await (await fetch(origin + '/partner')).text();
     assert.match(fallback,/Current rates are temporarily unavailable/);
-    assert.match(fallback,/Join Qavoo for free/);
+    assert.match(fallback,/Request onboarding/);
     assert.doesNotMatch(fallback,/Sensitive backend detail/);
   } finally { apiError = null; }
 });
@@ -239,12 +242,13 @@ test('only effective website copy is visible and a signup pause preserves tracki
       const html = await (await fetch(origin + path)).text();
       markers.forEach(marker => assert.match(html, marker, path));
       assert.doesNotMatch(html, /Unpublished private draft|lookalike\.example/);
-      if (path === '/partner') assert.doesNotMatch(html, /<form\b|Kitchen partner application/);
+      if (path === '/partner') assert.doesNotMatch(html, /<form\b|Request onboarding/);
     }
     published.values.maintenanceEnabled = false;
     const start = requests.length;
     const oldPage = await (await submit('/partner', form)).text();
     assert.match(oldPage, /New applicants can return on Friday/);
+    assert.equal(requests.slice(start).filter(request => request.path === '/partner/onboarding-requests').length,1);
     assert.ok(!requests.slice(start).some(request => request.path === '/partner/applications'));
   } finally { published = null; }
 });
@@ -482,94 +486,53 @@ test('excludes the local enquiry database from production traces', async () => {
   }
 });
 
-test('sends validated applications to the common intake with a status-neutral receipt', async () => {
-  const fields = {
-    name: 'Test chef', email: 'qa@example.invalid', phone: '9876543210', kitchen: 'Test Kitchen',
-    locality: 'Hyderabad', cuisine: 'Test dishes', address: '24 Test Street',
-    businessType: 'HOME_KITCHEN', taxStatus: 'NOT_REGISTERED',
-    consent: 'yes', mapLink: 'https://maps.app.goo.gl/example', fssai: '01234567890123',
-  };
-  const form = await nativeForm('/partner', fields);
-  const count = requests.length;
-  for (const [field, invalid, expected] of [
-    ['kitchen', '', /Kitchen name is required/],
-    ['address', ' ', /Full kitchen address is required/],
-    ['businessType', 'BUSINESS', /Choose a business type/],
-    ['taxStatus', 'OTHER', /Choose a GST registration status/],
-    ['mapLink', 'https://www.google.com.evil.example/maps', /HTTPS Google Maps/],
-    ['fssai', '123', /14-digit FSSAI/],
-  ]) {
-    form.set(field, invalid);
-    assert.match(await (await submit('/partner', form)).text(), expected);
-    form.set(field, fields[field]);
-  }
-  assert.ok(requests.slice(count).every(request => ['/capabilities','/commercial/plans','/published'].includes(request.path) && !request.body));
-  apiError = 'INTERNAL';
-  const unavailable = await (await submit('/partner', form)).text();
-  apiError = null;
-  assert.match(unavailable, /partner service is unavailable/);
-  assert.doesNotMatch(unavailable, /Application received|Sensitive backend detail/);
-  const html = await (await submit('/partner', form)).text();
-  assert.match(html, /Application received/);
-  assert.match(html, /Verify your number to see the current status/);
-  assert.doesNotMatch(html, /Pending review/);
-  assert.ok(html.includes(applicationId));
-  assert.doesNotMatch(html, /qa@example.invalid|9876543210/);
-  const applications = requests.filter(req => req.path === '/partner/applications');
-  assert.deepEqual(applications.at(-2), applications.at(-1));
-  assert.deepEqual(applications.at(-1), {
-    path: '/partner/applications', auth: undefined,
-    body: { ...fields, source: 'web', consent: true, phone: '+91' + fields.phone, requestId: form.get('submissionId') },
-  });
-  const store = openSubmissions(databasePath);
-  try {
-    assert.equal(store.has('/partner', form.get('submissionId')), false);
-  } finally { store.close(); }
-});
+test('short website enquiry shows published pricing and sends only request details', async () => {
+  const page = await fetch(origin + '/partner');
+  const html = await page.text();
+  assert.match(html,/Request onboarding/);
+  assert.match(html,/Onboarding help/);
+  assert.match(html,/Order commission/);
+  assert.match(html,/5%/);
+  assert.equal(page.headers.get('referrer-policy'),'strict-origin-when-cross-origin');
+  assert.doesNotMatch(html,/maps\.googleapis\.com|Application step|Pickup location|Full kitchen address|Payout method|type="file"/);
 
-test('local stepped signup validates consent and files and retries with the same private intake data', async () => {
-  steppedSignup = true;
-  try {
-    const page = await fetch(origin + '/partner');
-    assert.match(await page.text(),/aria-label="Application step 1 of 5"/);
-    assert.equal(page.headers.get('referrer-policy'),'strict-origin-when-cross-origin');
-    const fields = {
-      name:'Test owner',email:'signup@example.invalid',phone:'9876543210',kitchen:'Fixture Kitchen',
-      locality:'Hyderabad',cuisine:'Test cuisine',address:'13 Fixture Street',businessType:'HOME_KITCHEN',taxStatus:'NOT_REGISTERED',
-      locationMode:'MANUAL',payoutMethod:'LATER',consent:'yes',consentVersion:'kitchen-application-v1',helpTopic:'FSSAI',
-      helpNote:'Test help request',submissionId:randomUUID(),
-    };
-    const form = new FormData();
-    for (const [name,value] of Object.entries(fields)) form.set(name,value);
-    const document = {requestId:randomUUID(),kind:'OWNER_DOCUMENT'};
-    form.set('documentMetadata',JSON.stringify(document));
-    form.set('documents',new File(['fake content'],'fixture.pdf',{type:'application/pdf'}));
-    const before = requests.length;
-    assert.equal((await submit('/partner/apply/api',form,'http://localhost:5000')).status,403);
-    assert.equal((await submit('/partner/apply/api',form)).status,400);
-    form.set('documents',new File(['%PDF-1.6\nTest fixture'],'fixture.pdf',{type:'application/pdf'}));
-    form.set('consentVersion','wrong');
-    assert.equal((await submit('/partner/apply/api',form)).status,400);
-    form.set('consentVersion',fields.consentVersion);
-    assert.equal(requests.length,before);
-    const first = await submit('/partner/apply/api',form);
-    assert.equal(first.status,201);
-    assert.deepEqual(await first.json(),{reference:applicationId,receiptDelivery:'QUEUED'});
-    const second = await submit('/partner/apply/api',form);
-    assert.equal(second.status,201);
-    assert.deepEqual(await second.json(),{reference:applicationId,receiptDelivery:'QUEUED'});
-    const [one,two] = requests.slice(before);
-    assert.deepEqual(one,two);
-    assert.equal(one.path,'/partner/applications');
-    assert.equal(one.body.locationMode,'MANUAL');
-    assert.equal(one.body.requestId,fields.submissionId);
-    assert.equal(one.body.wizardVersion,1);
-    assert.equal(one.body.consentVersion,fields.consentVersion);
-    assert.deepEqual(one.body.help,{topic:'FSSAI',note:'Test help request'});
-    assert.deepEqual(one.body.documents,[{...document,title:'Owner document',base64:Buffer.from('%PDF-1.6\nTest fixture').toString('base64')}]);
-    const store = openSubmissions(databasePath);
-    try { assert.equal(store.has('/partner',fields.submissionId),false); } finally { store.close(); }
-  } finally { steppedSignup = false; }
+  const fields = {
+    name:'Test owner',phone:'9876543210',kitchen:'Fixture Kitchen',locality:'Hyderabad',
+    consent:'yes',helpTopic:'FSSAI',helpNote:'Help with registration',
+  };
+  const form = await nativeForm('/partner',fields);
+  const start = requests.length;
+  for (const [field,invalid,expected] of [
+    ['kitchen','',/Kitchen name is required/],
+    ['locality',' ',/Area and city is required/],
+    ['helpTopic','UNKNOWN',/Choose an available onboarding help topic/],
+    ['consent','',/Confirm that we can use these details to respond/],
+  ]) {
+    form.set(field,invalid);
+    assert.match(await (await submit('/partner',form)).text(),expected);
+    form.set(field,fields[field]);
+  }
+  assert.equal(requests.slice(start).filter(request => request.path === '/partner/onboarding-requests').length,0);
+  apiError = 'INTERNAL';
+  const unavailable = await (await submit('/partner',form)).text();
+  apiError = null;
+  assert.match(unavailable,/partner service is unavailable/);
+  assert.doesNotMatch(unavailable,/Request received|Sensitive backend detail/);
+  const receipt = await (await submit('/partner',form)).text();
+  assert.match(receipt,/Request received/);
+  assert.match(receipt,/Keep this reference for follow-up/);
+  assert.ok(receipt.includes(onboardingId));
+  assert.doesNotMatch(receipt,/Pending verification|9876543210|Help with registration/);
+  const sent = requests.slice(start).filter(req => req.path === '/partner/onboarding-requests');
+  assert.deepEqual(sent.at(-2),sent.at(-1));
+  assert.deepEqual(sent.at(-1),{
+    path:'/partner/onboarding-requests',auth:undefined,
+    body:{requestId:form.get('submissionId'),source:'web',consent:true,name:fields.name,phone:'+91'+fields.phone,
+      kitchen:fields.kitchen,locality:fields.locality,help:{topic:'FSSAI',note:fields.helpNote}},
+  });
+  assert.ok(!requests.slice(start).some(req=>['/partner/applications','/partner/location/verify'].includes(req.path)));
+  const store = openSubmissions(databasePath);
+  try { assert.equal(store.has('/partner',form.get('submissionId')),false); } finally { store.close(); }
 });
 
 test('rider uses a separate HttpOnly session and local scoped requests', async () => {
