@@ -2,6 +2,7 @@ import { effectiveTerms, feeTerms, launchTerms, onboardingTerms, publishedLaunch
 import { Policy } from '../../../components/policy';
 import { policies } from '../../../lib/policies.mjs';
 import { publishedSite, withOperationalDefaults, withPublishedPolicy } from '../../../lib/published-site.mjs';
+import '../../../components/partner-wizard.css';
 
 export const metadata = { title: 'Partner payment and settlement terms' };
 
@@ -10,8 +11,8 @@ export default async function PartnerPaymentTermsPage() {
   const [site, facts] = await Promise.all([publishedSite(), publishedLaunch()]);
   const base = policies['/partner/payment-terms'];
   const policy = withPublishedPolicy({ ...base, sections:withOperationalDefaults(base.sections,site) }, site.paymentTerms);
-  return <Policy policy={{ ...policy, sections:[
-    ['Pricing per kitchen',launchTerms(facts) + ' ' + effectiveTerms(facts)],
+  return <Policy className="partner-related" policy={{ ...policy, sections:[
+    ['Pricing per kitchen',launchTerms(facts) + ' ' + effectiveTerms(facts),'commission'],
     ['Choosing your plan',onboardingTerms],
     ['What customers pay',feeTerms(facts)],
     ['Existing agreements', 'Launch does not renew into a paid plan. Your accepted terms and receipts stay attached to the original agreement. Check your service scope, tax breakdown and total in Qavoo Partner before accepting any change.'],
