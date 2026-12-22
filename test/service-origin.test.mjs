@@ -62,11 +62,11 @@ test('hosted proxy sends scoped credentials only to the configured endpoint', as
     assert.equal(init.redirect, 'error');
     return Response.json({ ok: true });
   });
-  for (const path of ['/admin/session', '/partner/applicant', '/rider/jobs', '/published'])
+  for (const path of ['/admin/session', '/partner/applicant', '/published'])
     assert.ok((await partnerApi(path, undefined, 'fixture')).data.ok);
   assert.deepEqual(
     requests.map((r) => r[1]),
-    ['Bearer fixture', 'Bearer fixture', 'Bearer fixture', undefined],
+    ['Bearer fixture', 'Bearer fixture', undefined],
   );
   assert.ok(requests.every(([url]) => url.startsWith(env.QAVOO_API_URL + '/')));
 });

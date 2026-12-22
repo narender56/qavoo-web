@@ -18,7 +18,6 @@ let testDirectory;
 let databasePath;
 const applicationId = randomUUID();
 const caseToken = randomBytes(32).toString('hex');
-const riderToken = randomBytes(32).toString('hex');
 const requests = [];
 const contactId = randomUUID();
 let apiError;
@@ -77,16 +76,6 @@ const api = createBackend(async (req, res) => {
       res.statusCode = 409;
       res.end(JSON.stringify({code:'ONBOARDING_PHONE_PROOF_REQUIRED'}));
     } else res.end(JSON.stringify({id:onboardingId,reference:onboardingReference,status:'RECEIVED'}));
-  } else if (req.url === '/rider/auth') {
-    res.end(JSON.stringify({token:riderToken,rider:{id:'rider-test'}}));
-  } else if (req.url.split('?')[0] === '/rider/jobs') {
-    if (req.headers.authorization !== 'Bearer ' + riderToken) res.statusCode = 401;
-    const paged = new URL(req.url,'http://127.0.0.1').searchParams.has('before');
-    res.end(JSON.stringify(req.method === 'GET' ? {rider:{id:'rider-test'},jobs:[],payouts:[],token:riderToken,
-      ...(paged && {activeJob:null,history:[{id:'closed-job',status:'CLOSED'}],nextCursor:null})} : {saved:true}));
-  } else if (req.url === '/rider/applications') {
-    res.end(JSON.stringify(req.method === 'GET' ? {zones:[{id:'test-hyd',name:'Hyderabad',internalKey:'private'}]} :
-      {id:applicationId,status:'PENDING',internalKey:'private'}));
   } else if (req.url === '/partner/application-status') {
     const { reference } = JSON.parse(payload);
     if (reference === '12345678') res.end(JSON.stringify({ kitchen: 'Web Kitchen', stage: 'WAITING_FSSAI', canManage: false, tracked: false }));
@@ -609,60 +598,6 @@ test('website signup verifies through a same-origin route and forwards proof onl
   } finally {
     verifyOnboardingPhone = false;
   }
-});
-
-test('rider uses a separate HttpOnly session and local scoped requests', async () => {
-  const page = await fetch(origin + '/rider');
-  assert.match(await page.text(), /Checking rider access/);
-  const route = origin + '/rider/api';
-  assert.equal((await fetch(route)).status,401);
-  const list = await (await fetch(route + '?view=zones')).json();
-  assert.deepEqual(list,{zones:[{id:'test-hyd',name:'Hyderabad'}]});
-  function post(body,cookie = '',source = origin) {
-    return fetch(route,{method:'POST',headers:{Origin:source,'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify(body)});
-  }
-  const signIn = {action:'LOGIN',phone:'+919876500001',password:'Test rider password'};
-  assert.equal((await post(signIn,'','https://example.invalid')).status,403);
-  const signedIn = await post(signIn);
-  assert.equal(signedIn.status,200);
-  const cookie = signedIn.headers.get('set-cookie');
-  assert.match(cookie,/HttpOnly/i);
-  assert.match(cookie,/SameSite=Strict/i);
-  assert.match(cookie,/Path=\/rider\/api/i);
-  assert.deepEqual(await signedIn.json(),{signedIn:true});
-  const session = cookie.split(';')[0];
-  const desk = await fetch(route,{headers:{Cookie:session}});
-  assert.deepEqual(await desk.json(),{rider:{id:'rider-test'},jobs:[],payouts:[]});
-  const history = await fetch(route + '?before=older&limit=2&riderId=ignored',{headers:{Cookie:session}});
-  assert.equal(history.status,200);
-  assert.deepEqual(await history.json(),{rider:{id:'rider-test'},jobs:[],activeJob:null,
-    history:[{id:'closed-job',status:'CLOSED'}],nextCursor:null,payouts:[]});
-  assert.deepEqual(requests.at(-1),{path:'/rider/jobs?before=older&limit=2',auth:'Bearer ' + riderToken,body:''});
-  assert.equal((await fetch(origin + '/admin/api?view=fleet',{headers:{Cookie:session}})).status,404);
-  assert.equal((await post({action:'DELIVER',id:'order-01',version:1,requestId:randomUUID(),code:'1'},session)).status,400);
-  assert.equal((await post({action:'LOGOUT'},session)).status,200);
-  assert.deepEqual(requests.at(-1),{path:'/rider/jobs',auth:'Bearer ' + riderToken,body:{action:'LOGOUT'}});
-});
-
-test('Rider proxy preserves plain overload status and retry headers',async () => {
-  try {
-    for (const status of [429,503]) {
-      overload = {status};
-      const responses = await Promise.all([
-        fetch(origin + '/rider/api?mode=current',{headers:{Cookie:'qavoo_rider=' + riderToken}}),
-        fetch(origin + '/rider/api',{
-          method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:'qavoo_rider=' + riderToken},
-          body:JSON.stringify({action:'DELIVER',id:'order-01',version:1,requestId:randomUUID(),code:'123456'}),
-        }),
-      ]);
-      for (const response of responses) {
-        assert.equal(response.status,status);
-        assert.equal(response.headers.get('retry-after'),'17');
-        assert.equal(response.headers.get('set-cookie'),null);
-        assert.match((await response.json()).error,/service is busy/i);
-      }
-    }
-  } finally { overload = undefined; }
 });
 
 test('private tracking requires a case-specific grant and keeps evidence, identity and contact fields private', async () => {

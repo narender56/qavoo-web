@@ -4,7 +4,7 @@ The promotional website uses the Next.js App Router. It includes the homepage, A
 
 ## Hosted service configuration
 
-Set both `QAVOO_SITE_ORIGIN` and `QAVOO_API_URL` on the server to exact HTTPS origins without a path or trailing slash. The trusted proxy must preserve the external host and protocol. Incorrect origin configuration disables upstream access. Rider requests use the website origin. Staff sign in to a separate app on its own host. Contact and deletion submissions go directly to Support in this mode. Finance staff record verified provider references and masked destinations. A reference alone cannot authorize an actual money transfer.
+Set both `QAVOO_SITE_ORIGIN` and `QAVOO_API_URL` on the server to exact HTTPS origins without a path or trailing slash. The trusted proxy must preserve the external host and protocol. Incorrect origin configuration disables upstream access. Staff sign in to a separate app on its own host. Contact and deletion submissions go directly to Support in this mode. Finance staff record verified provider references and masked destinations. A reference alone cannot authorize an actual money transfer.
 
 ## Admin monitoring
 
