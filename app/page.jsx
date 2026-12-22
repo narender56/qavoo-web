@@ -7,7 +7,7 @@ import { cityNames, publishedSite } from '../lib/published-site.mjs';
 
 const steps = [
   ['Find a kitchen nearby', 'Set your location and see which kitchens serve your neighbourhood.'],
-  ['Choose your meal', 'Pick your dishes and choose pickup or delivery by the kitchen where available.'],
+  ['Choose your meal', 'Pick your dishes, then collect your order from the kitchen when it’s ready.'],
   ['Pay by UPI', 'The kitchen receives your order after payment succeeds. Follow confirmation and progress in the app.'],
 ];
 

@@ -284,7 +284,7 @@ test('ordering pages explain payment first and agree on cancellations and refund
     assert.match(page, /automatically requests a full refund/);
     assert.match(page, /within 72 hours/);
     assert.match(page, /bank.*longer/i);
-    assert.match(page, /the kitchen handles delivery/i);
+    assert.match(page, /collect (?:it|your order) from the kitchen/i);
   }
   const partner = await (await fetch(origin + '/partner/payment-terms')).text();
   assert.match(partner, /receive orders after payment succeeds/);
@@ -341,7 +341,7 @@ test('default FAQ and terms use effective order and settlement timings when no e
 
 test('publishes separate app privacy policies with privacy and deletion contact options', async () => {
   for (const [app, title, disclosure] of [
-    ['customer', 'Qavoo Customer Privacy Policy', 'Location and saved addresses'],
+    ['customer', 'Qavoo Customer Privacy Policy', 'to find nearby kitchens'],
     ['partner', 'Qavoo Partner Privacy Policy', 'Customer information in order requests'],
   ]) {
     const response = await fetch(origin + '/privacy/' + app);

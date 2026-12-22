@@ -12,7 +12,7 @@ const questions = [
   ['Can I cancel an order?', 'You can cancel for a full refund during the first 30 seconds after payment succeeds, even if the order confirms automatically. The kitchen can start preparing after that window closes. If there is a problem after the window closes, report an issue from your order.'],
   ['What if the kitchen declines or cancels?', 'If the kitchen declines or cancels because it cannot fulfil your order, Qavoo automatically requests a full refund to your original payment method. Check your order for the reason and refund updates. Our target is to process the refund within 72 hours of initiation. Your bank may take longer to credit it.'],
   ['How does Qavoo round my bill?', 'After tax and fees, we round the total once to the nearest rupee. Below 50 paise we round down. At 50 paise or more we round up. ₹263.45 becomes ₹263, while ₹263.50 and ₹263.80 both become ₹264. Checkout shows the adjustment before you order.'],
-  ['Do all kitchens deliver?', 'The kitchen handles delivery when it offers it for your address. Some kitchens offer pickup only. The app shows the options for your order.'],
+  ['How do I get my order?', 'You collect it from the kitchen. The app shows the pickup address and tells you when your order is ready. Show your six-digit pickup code when you arrive.'],
   ['Can I ask about ingredients or allergies?', 'Check the dish description and ask the kitchen before ordering if you need to verify an ingredient or how a dish is prepared.'],
   ['How do I become a kitchen partner?', 'Send an application with your locality and the food you cook. Applying does not list your kitchen or take it live.'],
 ];
@@ -20,7 +20,7 @@ const questions = [
 const settlementQuestions = [
   ['When do kitchens get paid?', 'Qavoo schedules each kitchen’s eligible balance for settlement on the first calendar day of each month in the kitchen’s local time. Your bank or payment provider determines when the money arrives.'],
   ['How does rounding affect my payout?', 'When we round down, we deduct the difference from your earnings. When we round up, Qavoo receives the difference in addition to the platform fee. Rounding leaves GST unchanged. You can see the adjustment in the order details.'],
-  ['Why is an order missing from my payout?', 'An order needs a confirmed payment and completed delivery or pickup. Unresolved disputes and payment checks can delay eligibility. Fully refunded orders are excluded. An order that becomes eligible after the payout is calculated carries forward.'],
+  ['Why is an order missing from my payout?', 'An order needs a confirmed payment and a completed pickup. Unresolved disputes and payment checks can delay eligibility. Fully refunded orders are excluded. An order that becomes eligible after the payout is calculated carries forward.'],
   ['Where do I see my next settlement and past payouts?', 'In Qavoo Partner, open Payments. The next scheduled date appears above the earnings for your kitchen. Open Payout history and tap a payout to see its status, included orders, and any refund deductions.'],
 ];
 
@@ -42,7 +42,7 @@ export default async function FAQPage() {
   ];
   return (
     <div className="wrap readable content-block">
-      <Intro kicker="Help" title="Frequently asked questions" lead="Ordering, pickup, delivery and cooking with Qavoo." />
+      <Intro kicker="Help" title="Frequently asked questions" lead="Ordering, pickup and cooking with Qavoo." />
       <div className="faq-list">
         {(published.length ? published : defaults).map(([question, answer], index) => (
           <details key={index}><summary>{question}</summary><p className="published-copy">{answer}</p></details>

@@ -47,7 +47,7 @@ export function EnquiryPage({ path, reference, launch, site = {}, deleteAccount 
         <Intro
           kicker="Kitchen partners"
           title={<>Grow your kitchen <em>with Qavoo</em></>}
-          lead="Set your own prices and offers, manage pickup and delivery, and track your monthly settlements."
+          lead="Set your own prices and offers, manage pickups, and track your monthly settlements."
         />
         {open ? <a className="partner-start" href="#kitchen-application">Request onboarding <span aria-hidden="true">↓</span></a> :
           <Link className="partner-start" href="/partner/track">Track an existing application</Link>}
