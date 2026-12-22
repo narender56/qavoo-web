@@ -4,12 +4,13 @@ import { once } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { createServer as createBackend } from 'node:http';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
+import { acceptedKitchenRules, kitchenTerms, kitchenTermsVersion } from '../lib/kitchen-terms.mjs';
 import { openSubmissions } from '../lib/submissions.mjs';
 
 let server;
@@ -154,7 +155,7 @@ test('renders all public pages with footer navigation and a header wordmark that
     ['/partner', /Sign up your kitchen/], ['/partner/kitchen-terms', /Kitchen terms and food safety/],
     ['/partner/track', /Check your status in the app/], ['/terms', /Terms and conditions/],
     ['/partner/payment-terms', /Kitchen pricing and payments/],
-    ['/privacy', /Website privacy notice/],
+    ['/privacy', /Our privacy notice/],
     ['/privacy/customer', /Qavoo Customer Privacy Policy/],
     ['/privacy/partner', /Qavoo Partner Privacy Policy/],
   ];
@@ -367,15 +368,14 @@ test('shows clearly labelled price comparisons with matching savings', async () 
   const homepage = await fetch(origin);
   const html = await homepage.text();
   assert.match(html, /Hypothetical prices for comparable portions before fees and taxes/);
-  const cards = [...html.matchAll(/<details class="price-example">(.*?)<\/details>/gs)];
+  const cards = [...html.matchAll(/<button(?=[^>]*class="price-example")(?=[^>]*aria-expanded="false")[^>]*>(.*?)<\/button>/gs)];
   assert.equal(cards.length, 3);
   for (const [index, [elsewhere, qavoo, savings]] of [[100, 90, 10], [280, 210, 25], [250, 175, 30]].entries()) {
     const [, card] = cards[index];
-    const [, summary, result] = card.match(/<summary[^>]*>(.*?)<\/summary>(.*)/s);
-    assert.ok(summary.includes(`₹${elsewhere}`));
-    assert.match(summary, /Show Qavoo example/);
-    assert.ok(result.includes(`₹${qavoo}`));
-    assert.ok(result.includes(`${savings}% less in this example`));
+    assert.ok(card.includes(`Other app example <strong>₹${elsewhere}</strong>`));
+    assert.match(card, /Qavoo example/);
+    assert.ok(card.includes(`Qavoo menu price example <strong>₹${qavoo}</strong>`));
+    assert.ok(card.includes(`${savings}% less in this example`));
   }
 });
 
@@ -535,7 +535,7 @@ test('short website enquiry shows published pricing and sends only request detai
   assert.deepEqual(sent.at(-2),sent.at(-1));
   assert.deepEqual(sent.at(-1),{
     path:'/partner/onboarding-requests',auth:undefined,
-    body:{requestId:form.get('submissionId'),source:'web',consent:true,kitchenTermsVersion:'kitchen-terms-v1',name:fields.name,phone:'+91'+fields.phone,
+    body:{requestId:form.get('submissionId'),source:'web',consent:true,kitchenTermsVersion:'kitchen-terms-v1',kitchenRules:acceptedKitchenRules,name:fields.name,phone:'+91'+fields.phone,
       kitchen:fields.kitchen,locality:fields.locality,help:{topic:'FSSAI',note:fields.helpNote}},
   });
   assert.ok(!requests.slice(start).some(req=>['/partner/applications','/partner/location/verify'].includes(req.path)));
@@ -609,6 +609,12 @@ test('application status points to the partner app and the old tracking API is g
   assert.ok(requests.slice(start).every(({ path }) => !path.startsWith('/partner/')));
 });
 
+test('the kitchen terms keep their wording within one version', () => {
+  const wording = createHash('sha256').update(JSON.stringify([acceptedKitchenRules, kitchenTerms])).digest('hex');
+  assert.deepEqual([kitchenTermsVersion, wording], ['kitchen-terms-v1', 'ebd6520ad49ccbc748eb944bcacf3161942948a5a591fa7c90e3ef423cfdad86'],
+    'Kitchens accepted this wording. If you change it, raise kitchenTermsVersion here and in the backend, then update this test.');
+});
+
 test('kitchen terms cover hygiene, surprise checks and responsibility', async () => {
   const html = await (await fetch(origin + '/partner/kitchen-terms')).text();
   for (const text of [/FSSAI/, /Surprise hygiene checks/, /without telling you first/, /food poisoning, an injury or a death/,
@@ -618,11 +624,13 @@ test('kitchen terms cover hygiene, surprise checks and responsibility', async ()
   for (const name of ['ruleHygiene', 'ruleChecks', 'ruleResponsibility', 'consent']) {
     assert.match(signup, new RegExp(`<input(?=[^>]*name="${name}")(?=[^>]*required)`));
   }
+  for (const { text } of acceptedKitchenRules) assert.ok(signup.includes(text), text);
   assert.match(await (await fetch(origin + '/terms')).text(), /Food safety and responsibility/);
   assert.match(signup, /<s>₹2,499<\/s>.*Free now/);
   const home = await (await fetch(origin + '/')).text();
   assert.match(home, /Join Qavoo as a kitchen partner/);
   assert.match(home, /Joining is free right now instead of ₹2,499/);
+  for (const page of [signup, home]) assert.match(page, /<strong>5%<\/strong>.*?Instead of 30% commission in other apps/s);
   assert.match(home, /aria-label="Qavoo Partner downloads"/);
 });
 

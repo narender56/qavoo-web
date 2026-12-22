@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Fragment, useActionState } from 'react';
 import { accountApps, accountDeletionUrl, contactTopics } from '../lib/contact-topics.mjs';
-import { kitchenPromises } from '../lib/kitchen-terms.mjs';
+import { kitchenConsent, kitchenPromises } from '../lib/kitchen-terms.mjs';
 import { Field } from './kitchen-fields';
 import { SignupOtp, SignupPhone, useSignupOtp } from './signup-otp';
 
@@ -104,7 +104,7 @@ export function EnquiryForm({ path, action, submissionId, deleteAccount, initial
             </label>)}
             <label className="consent">
               <input name="consent" type="checkbox" value="yes" defaultChecked={values.consent === 'yes'} required />
-              <span>I accept the kitchen terms, and Qavoo can contact me about joining. <Link href="/privacy">Read the privacy notice</Link>.</span>
+              <span>{kitchenConsent} <Link href="/privacy">Read the privacy notice</Link>.</span>
             </label>
           </fieldset>
         </Fragment>

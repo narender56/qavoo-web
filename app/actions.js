@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { hostedWebsite } from '../lib/service-origin.mjs';
-import { kitchenTermsVersion } from '../lib/kitchen-terms.mjs';
+import { acceptedKitchenRules, kitchenTermsVersion } from '../lib/kitchen-terms.mjs';
 import { contactBody, forwardContacts } from '../lib/support-outbox.mjs';
 import { partnerApi } from '../lib/partner-api.mjs';
 import { publishedSite, registrationNotice } from '../lib/published-site.mjs';
@@ -24,7 +24,7 @@ export async function submitEnquiry(path, deleteAccount, previous, fields) {
     const {data,error,code} = await partnerApi('/partner/onboarding-requests', {
       requestId:submissionId,source:'web',consent:true,name,phone:'+91'+phone,kitchen,locality,
       ...(typeof proof === 'string' && /^[a-f0-9]{64}$/i.test(proof) && { phoneProof: proof }),
-      kitchenTermsVersion,
+      kitchenTermsVersion,kitchenRules:acceptedKitchenRules,
       ...(email && {email}),
       ...((helpTopic || helpNote) && {help:{topic:helpTopic || 'OTHER',...(helpNote && {note:helpNote})}}),
     });

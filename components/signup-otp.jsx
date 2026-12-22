@@ -97,7 +97,7 @@ export function useSignupOtp({ enabled, requestId, initialPhone, revision, reset
 }
 
 export function SignupPhone({ otp, disabled }) {
-  return <label className="field">
+  return <label className="field kp-wide">
     Mobile number
     <span className="phone-field">
       <span aria-hidden="true">+91</span>

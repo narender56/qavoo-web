@@ -7,7 +7,7 @@ import { acceptingApplications, registrationNotice } from '../lib/published-site
 import { AppStoreLinks } from './app-store-links';
 import { EnquiryForm } from './enquiry-form';
 import { Intro } from './intro';
-import { JoiningFee, KitchenPricing } from './kitchen-pricing';
+import { CommissionHighlight, JoiningFee, KitchenPricing } from './kitchen-pricing';
 
 const steps = [
   ['Sign up', 'Send your details here or in the Qavoo Partner app.'],
@@ -23,6 +23,7 @@ export function PartnerPage({ launch, site = {}, phoneVerification }) {
       <div>
         <Intro kicker="Kitchen partners" title={<>Sell your food <em>with Qavoo</em></>}
           lead="Cook what you’re good at, set your own prices and let neighbours collect it from your kitchen." />
+        <CommissionHighlight launch={launch} />
         <div className="actions">
           <a className="button" href="#kitchen-application">{open ? 'Sign up online' : 'New applications paused'}</a>
           <a className="button button-outline" href="#commission">See pricing</a>

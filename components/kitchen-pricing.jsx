@@ -13,6 +13,15 @@ export function JoiningFee({ joining }) {
   </>;
 }
 
+/** The commission as a headline, for the places where kitchens decide to join. */
+export function CommissionHighlight({ launch }) {
+  if (launch?.commission === undefined) return null;
+  return <p className="commission-highlight">
+    <strong>{launch.commission}</strong>
+    <span><b>commission, only when you sell</b> Instead of 30% commission in other apps</span>
+  </p>;
+}
+
 export function KitchenPricing({ launch, title, description, children }) {
   const commission = launch?.commissionBasisPoints === undefined ? null : dish * launch.commissionBasisPoints / 10000;
   return <section className="kp-pricing" id="commission" aria-labelledby="pricing-heading">
@@ -22,7 +31,8 @@ export function KitchenPricing({ launch, title, description, children }) {
     </div>
     <div className="kp-pricing-grid">
       <dl className="kp-costs">
-        <div className="kp-cost-main"><dt>Order commission</dt><dd>{launch?.commission ?? 'See Payments in Qavoo Partner'}</dd></div>
+        <div className="kp-cost-main"><dt>Order commission</dt><dd>{launch?.commission ?? 'See Payments in Qavoo Partner'}</dd>
+          {commission !== null && <dd className="kp-cost-keep">You keep {100 - launch.commissionBasisPoints / 100}% of your dish price</dd>}</div>
         <div><dt>Joining fee</dt><dd><JoiningFee joining={launch?.joining} /></dd></div>
         <div><dt>Monthly fee</dt><dd>₹0</dd></div>
       </dl>

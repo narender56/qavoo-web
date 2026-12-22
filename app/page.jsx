@@ -2,6 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { AppStoreLinks } from '../components/app-store-links';
 import { Intro } from '../components/intro';
+import { CommissionHighlight } from '../components/kitchen-pricing';
 import { MealPriceExamples } from '../components/meal-price-examples';
 import { joiningTerms, publishedLaunch } from '../lib/launch.mjs';
 import { cityNames, publishedSite } from '../lib/published-site.mjs';
@@ -56,7 +57,8 @@ export default async function HomePage() {
         <div className="partner-callout-copy">
           <p className="partner-callout-kicker">For home kitchens</p>
           <h2 id="partner-heading">{site.publicPlanTitle || 'Join Qavoo as a kitchen partner'}</h2>
-          <p>{site.publicPlanDescription || `Sell the food you already cook well. ${joiningTerms(launch)} You pay a commission only on completed orders.`}</p>
+          <p>{site.publicPlanDescription || `Sell the food you already cook well. ${joiningTerms(launch)}${launch?.commission ? '' : ' You pay a commission only on completed orders.'}`}</p>
+          <CommissionHighlight launch={launch} />
           <div className="partner-callout-actions">
             <Link className="button button-light" href="/partner#kitchen-application">Sign up online</Link>
             <Link className="partner-callout-link" href="/partner">See how it works</Link>

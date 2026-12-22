@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic';
 const footerGroups = [
   ['Qavoo', [
     ['/', 'Home'],
-    ['/about', 'About us & our mission'],
+    ['/about', 'About us'],
     ['/partner', 'Partner with us'],
     ['/partner/track', 'Kitchen application status'],
   ]],
@@ -31,7 +31,7 @@ const footerGroups = [
     ['/partner/payment-terms', 'Kitchen pricing and payments'],
     ['/privacy/customer', 'Qavoo Customer Privacy Policy'],
     ['/privacy/partner', 'Qavoo Partner Privacy Policy'],
-    ['/privacy', 'Website privacy notice'],
+    ['/privacy', 'Our privacy notice'],
   ]],
 ];
 

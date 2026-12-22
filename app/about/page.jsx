@@ -2,7 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Intro } from '../../components/intro';
 
-export const metadata = { title: 'About us and our mission' };
+export const metadata = { title: 'About us' };
 
 export default function AboutPage() {
   return (

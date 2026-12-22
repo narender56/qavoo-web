@@ -44,7 +44,8 @@ body:has(.kp, .partner-related) .wordmark::after {
 .kp-joining s { font-size: 1rem; }
 .kp-costs .kp-cost-main { grid-column: 1 / -1; border-color: transparent; background: var(--header); }
 .kp-cost-main dt { color: #f6dfe1; }
-.kp-cost-main dd { color: white; font-size: clamp(2.2rem, 6vw, 4rem); line-height: 1.1; }
+.kp-costs .kp-cost-main dd { color: #ffd34d; font-size: clamp(2.2rem, 6vw, 4rem); line-height: 1.1; }
+.kp-costs .kp-cost-main .kp-cost-keep { margin-top: .5rem; color: white; font-size: 1.1rem; font-weight: 700; letter-spacing: 0; }
 .kp-example { padding: clamp(1.15rem, 3vw, 1.9rem); border: 1px solid var(--line); border-radius: 1.1rem; background: white; }
 .kp-example dl { margin-block: .9rem 1.1rem; }
 .kp-example dl > div { display: flex; justify-content: space-between; gap: 1rem; padding-block: .75rem; border-bottom: 1px solid var(--line); }
