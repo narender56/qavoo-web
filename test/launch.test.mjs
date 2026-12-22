@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { launchFacts, effectiveTerms, launchTerms } from '../lib/launch.mjs';
+import { joiningTerms, launchFacts, effectiveTerms, launchTerms } from '../lib/launch.mjs';
 
 test('Launch projection requires a genuinely free plan and limits public fields', () => {
   const launch = {id:'LAUNCH',setupPaise:0,monthlyPaise:0,taxPaise:0,totalPaise:0};
@@ -17,4 +17,11 @@ test('Launch projection requires a genuinely free plan and limits public fields'
   const commission = launchFacts({...source,kitchenCommissionBasisPoints:725});
   assert.equal(commission.commission,'7.25%');
   assert.match(launchTerms(commission),/7\.25% commission/);
+  const joining = (normal, now) => launchFacts({...source,joiningFeePaise:normal,joiningFeeNowPaise:now});
+  assert.equal(joiningTerms(joining(249900,0)),'Joining is free right now instead of ₹2,499.');
+  assert.equal(joiningTerms(joining(249900,99900)),'The joining fee is ₹999 right now instead of ₹2,499.');
+  assert.equal(joiningTerms(joining(249900,249900)),'The joining fee is ₹2,499.');
+  assert.equal(joiningTerms(joining(0,0)),'Joining is free.');
+  assert.equal(joining(249900,-1).joining,undefined);
+  assert.match(joiningTerms(data),/confirm the joining fee/);
 });

@@ -17,7 +17,6 @@ let origin;
 let testDirectory;
 let databasePath;
 const applicationId = randomUUID();
-const caseToken = randomBytes(32).toString('hex');
 const requests = [];
 const contactId = randomUUID();
 let apiError;
@@ -48,7 +47,7 @@ const api = createBackend(async (req, res) => {
       ...(verifyOnboardingPhone ? ['onboardingPhoneVerification'] : [])]}));
   } else if (req.url === '/commercial/plans') {
     res.end(JSON.stringify({ termsVersion:'pricing-test-v2', terms:'Restricted staff copy', effectiveAt:'2026-03-01T00:00:00Z',
-      gstBasisPoints:500, platformFeePaise:550, kitchenCommissionBasisPoints:500, offers:[
+      gstBasisPoints:500, platformFeePaise:550, kitchenCommissionBasisPoints:500, joiningFeePaise:249900, joiningFeeNowPaise:0, offers:[
         { id:'LAUNCH', setupPaise:0,monthlyPaise:0,totalPaise:0,taxPaise:0 },
         { id:'ASSISTED',name:'Private service offer',totalPaise:49900 },
       ] }));
@@ -76,21 +75,6 @@ const api = createBackend(async (req, res) => {
       res.statusCode = 409;
       res.end(JSON.stringify({code:'ONBOARDING_PHONE_PROOF_REQUIRED'}));
     } else res.end(JSON.stringify({id:onboardingId,reference:onboardingReference,status:'RECEIVED'}));
-  } else if (req.url === '/partner/application-status') {
-    const { reference } = JSON.parse(payload);
-    if (reference === '12345678') res.end(JSON.stringify({ kitchen: 'Web Kitchen', stage: 'WAITING_FSSAI', canManage: false, tracked: false }));
-    else if (reference === applicationId) res.end(JSON.stringify({ kitchen: 'Test Kitchen', stage: 'INFORMATION_REQUIRED', canManage: true, tracked: true }));
-    else { res.statusCode = 404; res.end(JSON.stringify({ code: 'APPLICATION_REFERENCE_NOT_FOUND', message: 'Sensitive backend detail' })); }
-  } else if (req.url === '/partner/applicant') {
-    const { action, code } = JSON.parse(payload);
-    if (action === 'SEND_CODE') res.end(JSON.stringify({ challengeToken: 'challenge' }));
-    else if (action === 'VERIFY_CODE' ? code !== '123456' : req.headers.authorization !== 'Bearer ' + caseToken) {
-      res.statusCode = 401;
-      res.end(JSON.stringify({ code: 'APPLICANT_AUTH_INVALID' }));
-    } else res.end(JSON.stringify({ token: caseToken, case: {
-      id: applicationId, version: 1, stage: 'INFORMATION_REQUIRED', fields: { kitchen: 'Test Kitchen', phone: 'secret' },
-      evidence: 'internal only', history: [{ stage: 'UNDER_REVIEW', at: '2026-01-01', reviewerId: 'private' }],
-    }}));
   } else res.end(JSON.stringify({ status: 'APPROVED' }));
 });
 
@@ -167,8 +151,9 @@ test('renders all public pages with footer navigation and a header wordmark that
   const pages = [
     ['/', /Home-cooked food\./], ['/about', /Our mission/],
     ['/faq', /Frequently asked questions/], ['/contact', /id="office"/],
-    ['/partner', /Request onboarding/], ['/terms', /Terms and conditions/],
-    ['/partner/payment-terms', /Partner payment and settlement terms/],
+    ['/partner', /Sign up your kitchen/], ['/partner/kitchen-terms', /Kitchen terms and food safety/],
+    ['/partner/track', /Check your status in the app/], ['/terms', /Terms and conditions/],
+    ['/partner/payment-terms', /Kitchen pricing and payments/],
     ['/privacy', /Website privacy notice/],
     ['/privacy/customer', /Qavoo Customer Privacy Policy/],
     ['/privacy/partner', /Qavoo Partner Privacy Policy/],
@@ -212,14 +197,15 @@ test('only Launch and current customer fees are public, including on preview-lik
   try {
     const fallback = await (await fetch(origin + '/partner')).text();
     assert.match(fallback,/Current rates are temporarily unavailable/);
-    assert.match(fallback,/Request onboarding/);
+    assert.match(fallback,/Sign up your kitchen/);
     assert.doesNotMatch(fallback,/Sensitive backend detail/);
   } finally { apiError = null; }
 });
 
-test('only effective website copy is visible and a signup pause preserves tracking and deletion', async () => {
+test('only effective website copy is visible and a signup pause preserves status help and deletion', async () => {
   const form = await nativeForm('/partner', {
     name:'Test chef', email:'chef@example.invalid', phone:'9876543210', kitchen:'Pause Kitchen', locality:'Hyderabad',
+    ruleHygiene:'yes',ruleChecks:'yes',ruleResponsibility:'yes',
     cuisine:'Test dishes', address:'24 Test Street', businessType:'HOME_KITCHEN', taxStatus:'NOT_REGISTERED',
     consent:'yes', mapLink:'https://maps.app.goo.gl/example', fssai:'01234567890123',
   });
@@ -253,12 +239,12 @@ test('only effective website copy is visible and a signup pause preserves tracki
       ['/privacy/partner', [/Published partner privacy text/]],
       ['/contact', [/mailto:contact@qavoo\.example/, /12 Test Office Road/]],
       ['/contact?topic=delete-account', [/Use your registered email/, /<form\b/, /Request account deletion/]],
-      ['/partner', [/Launch in your neighbourhood/, /Published description of Launch/, /Track an existing application/, /New applications paused/, /https:\/\/apps\.apple\.com\/in\/app\/qavoo-partner/]],
+      ['/partner', [/Launch in your neighbourhood/, /Published description of Launch/, /Check your status in the app/, /New applications paused/, /https:\/\/apps\.apple\.com\/in\/app\/qavoo-partner/]],
     ]) {
       const html = await (await fetch(origin + path)).text();
       markers.forEach(marker => assert.match(html, marker, path));
       assert.doesNotMatch(html, /Unpublished private draft|lookalike\.example/);
-      if (path === '/partner') assert.doesNotMatch(html, /<form\b|Request onboarding/);
+      if (path === '/partner') assert.doesNotMatch(html, /<form\b|Sign up your kitchen/);
     }
     published.values.maintenanceEnabled = false;
     const start = requests.length;
@@ -507,8 +493,9 @@ test('excludes the local enquiry database from production traces', async () => {
 test('short website enquiry shows published pricing and sends only request details', async () => {
   const page = await fetch(origin + '/partner');
   const html = await page.text();
-  assert.match(html,/Request onboarding/);
-  assert.match(html,/Onboarding help/);
+  assert.match(html,/Sign up your kitchen/);
+  assert.match(html,/Do you need help/);
+  assert.match(html,/You earn<\/dt><dd>₹190/);
   assert.match(html,/Order commission/);
   assert.match(html,/5%/);
   assert.equal(page.headers.get('referrer-policy'),'strict-origin-when-cross-origin');
@@ -516,6 +503,7 @@ test('short website enquiry shows published pricing and sends only request detai
 
   const fields = {
     name:'Test owner',phone:'9876543210',kitchen:'Fixture Kitchen',locality:'Hyderabad',
+    ruleHygiene:'yes',ruleChecks:'yes',ruleResponsibility:'yes',
     consent:'yes',helpTopic:'FSSAI',helpNote:'Help with registration',
   };
   const form = await nativeForm('/partner',fields);
@@ -525,6 +513,7 @@ test('short website enquiry shows published pricing and sends only request detai
     ['locality',' ',/Area and city is required/],
     ['helpTopic','UNKNOWN',/Choose an available onboarding help topic/],
     ['consent','',/Confirm that we can use these details to respond/],
+    ['ruleChecks','',/Read and accept all three kitchen rules/],
   ]) {
     form.set(field,invalid);
     assert.match(await (await submit('/partner',form)).text(),expected);
@@ -538,7 +527,7 @@ test('short website enquiry shows published pricing and sends only request detai
   assert.doesNotMatch(unavailable,/Request received|Sensitive backend detail/);
   const receipt = await (await submit('/partner',form)).text();
   assert.match(receipt,/Request received/);
-  assert.match(receipt,/Keep this reference for follow-up/);
+  assert.match(receipt,/Keep this reference to check your status/);
   assert.ok(receipt.includes(onboardingReference));
   assert.ok(!receipt.includes(onboardingId));
   assert.doesNotMatch(receipt,/Pending verification|9876543210|Help with registration/);
@@ -546,7 +535,7 @@ test('short website enquiry shows published pricing and sends only request detai
   assert.deepEqual(sent.at(-2),sent.at(-1));
   assert.deepEqual(sent.at(-1),{
     path:'/partner/onboarding-requests',auth:undefined,
-    body:{requestId:form.get('submissionId'),source:'web',consent:true,name:fields.name,phone:'+91'+fields.phone,
+    body:{requestId:form.get('submissionId'),source:'web',consent:true,kitchenTermsVersion:'kitchen-terms-v1',name:fields.name,phone:'+91'+fields.phone,
       kitchen:fields.kitchen,locality:fields.locality,help:{topic:'FSSAI',note:fields.helpNote}},
   });
   assert.ok(!requests.slice(start).some(req=>['/partner/applications','/partner/location/verify'].includes(req.path)));
@@ -557,9 +546,13 @@ test('short website enquiry shows published pricing and sends only request detai
 test('website signup verifies through a same-origin route and forwards proof only on final send', async () => {
   verifyOnboardingPhone = true;
   try {
-    assert.match(await (await fetch(origin + '/partner')).text(), /Send verification code/);
+    const page = await (await fetch(origin + '/partner')).text();
+    assert.match(page, /You’ll get an OTP on this number/);
+    assert.doesNotMatch(page, /Send verification code|Verify code/);
+    assert.doesNotMatch(page, /<button[^>]*type="submit"[^>]*disabled/);
     const form = await nativeForm('/partner', {
       name:'Test owner',phone:'9876543210',kitchen:'Fixture Kitchen',locality:'Hyderabad',consent:'yes',
+      ruleHygiene:'yes',ruleChecks:'yes',ruleResponsibility:'yes',
     });
     const requestId = form.get('submissionId');
     const phone = '+919876543210';
@@ -585,7 +578,7 @@ test('website signup verifies through a same-origin route and forwards proof onl
     assert.equal(valid.phoneProof,onboardingPhoneProof);
     assert.ok(!requests.slice(start).some(request=>request.path === '/partner/onboarding-requests'));
     const missing = await (await submit('/partner',form)).text();
-    assert.match(missing,/Verify the mobile number before sending your request/);
+    assert.match(missing,/Press Sign up to get an OTP/);
     assert.doesNotMatch(missing,/Request received/);
     form.set('phoneProof',valid.phoneProof);
     const receipt = await (await submit('/partner',form)).text();
@@ -600,78 +593,37 @@ test('website signup verifies through a same-origin route and forwards proof onl
   }
 });
 
-test('private tracking requires a case-specific grant and keeps evidence, identity and contact fields private', async () => {
-  const page = await fetch(origin + '/partner/track');
-  assert.match(await page.text(), /Track your application/);
-  const post = (body, cookie = '', source = origin) => fetch(origin + '/partner/track/api', {
-    headers: { Origin: source, Cookie: cookie, 'Content-Type': 'application/json' },
-    method:'POST', body:JSON.stringify(body),
-  });
-  const challenge = { action:'SEND_CODE', id:applicationId, phone:'+919876543210' };
-  const view = { action:'VIEW', id:applicationId };
-  assert.equal((await post(view, 'qavoo_staff_session=' + randomBytes(32).toString('hex'))).status, 401);
-  assert.equal((await post(challenge, '', 'https://other.invalid')).status, 403);
-  const code = await post(challenge);
-  assert.deepEqual(await code.json(), { challengeToken:'challenge' });
-  assert.equal(requests.at(-1).auth, undefined);
-  const verify = { action:'VERIFY_CODE', challengeToken:'challenge', code:'123456' };
-  assert.equal((await post({ ...verify, code:'999999' })).status, 401);
-  const verified = await post(verify);
-  assert.equal(verified.status, 200);
-  assert.match(verified.headers.get('cache-control'), /no-store/);
-  const setCookie = verified.headers.get('set-cookie');
-  assert.match(setCookie, /HttpOnly/i);
-  assert.match(setCookie, /SameSite=Strict/i);
-  assert.match(setCookie, /Path=\/partner\/track\/api/i);
-  const cookie = setCookie.split(';')[0];
-  const result = await verified.text();
-  assert.ok(!result.includes(caseToken));
-  assert.doesNotMatch(result, /secret|internal only|private|reviewerId/);
-  assert.match(result, /INFORMATION_REQUIRED/);
-  assert.equal((await post({ ...view, id:randomUUID() }, cookie)).status, 401);
-  assert.equal((await post(view, cookie)).status, 200);
-  assert.equal(requests.at(-1).auth, 'Bearer ' + caseToken);
-  assert.equal((await fetch(origin + '/admin/api',{headers:{Cookie:cookie}})).status,404);
-  for (const action of ['CORRECT','REAPPLY','APPEAL']) {
-    const body = { action, version:1, ...(action === 'APPEAL' ? { reason:'Please review the new location.' } : { fields:{ address:'New Street 123' } }) };
-    const input = { ...body, id:applicationId, reviewerId:'fake' };
-    if (body.fields) input.fields = { ...body.fields, status:'APPROVED', phone:'+919876543210' };
-    assert.equal((await post(input, cookie)).status, 200);
-    assert.deepEqual(requests.at(-1), { path:'/partner/applicant', auth:'Bearer ' + caseToken, body });
+test('application status points to the partner app and the old tracking API is gone', async () => {
+  const html = await (await fetch(origin + '/partner/track')).text();
+  assert.match(html, /Check your status in the app/);
+  assert.match(html, /aria-label="Qavoo Partner downloads"/);
+  assert.match(html, /Coming soon on/);
+  assert.doesNotMatch(html, /<form\b|<input\b/);
+  const start = requests.length;
+  for (const body of [{ action:'STATUS', id:'12345678' }, { action:'SEND_CODE', id:applicationId, phone:'+919876543210' }]) {
+    const response = await fetch(origin + '/partner/track/api', {
+      method:'POST', headers:{ Origin:origin, 'Content-Type':'application/json' }, body:JSON.stringify(body),
+    });
+    assert.equal(response.status, 404);
   }
-  const png = Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), Buffer.alloc(32)]).toString('base64');
-  const ownerId = { requestId:randomUUID(), kind:'OWNER_DOCUMENT', title:'Owner ID', base64:png };
-  const withDocument = { action:'CORRECT', version:1, documents:[{ ...ownerId, bytes:'ignored' }] };
-  assert.equal((await post({ ...withDocument, id:applicationId }, cookie)).status, 200);
-  assert.deepEqual(requests.at(-1), { path:'/partner/applicant', auth:'Bearer ' + caseToken,
-    body:{ action:'CORRECT', version:1, documents:[ownerId] } });
-  for (const documents of [[{ ...ownerId, kind:'BANK_STATEMENT' }], [ownerId, { ...ownerId, requestId:randomUUID() }],
-    [{ ...ownerId, base64:'A'.repeat(700000) }], 'file']) {
-    assert.equal((await post({ action:'CORRECT', version:1, id:applicationId, documents }, cookie)).status, 400);
-  }
-  assert.equal((await post({ action:'CORRECT', version:1, id:applicationId, documents:[] }, cookie)).status, 400);
-  assert.equal((await post({ ...view, action:'APPROVE' }, cookie)).status, 400);
-  const logout = await post({ ...view, action:'LOGOUT' }, cookie);
-  assert.match(logout.headers.get('set-cookie'), /Max-Age=0/);
+  assert.ok(requests.slice(start).every(({ path }) => !path.startsWith('/partner/')));
 });
 
-test('tracking a reference shows unconverted requests without sending a code', async () => {
-  const post = body => fetch(origin + '/partner/track/api', {
-    headers: { Origin: origin, 'Content-Type': 'application/json' }, method:'POST', body:JSON.stringify(body),
-  });
-  const start = requests.length;
-  const waiting = await post({ action:'STATUS', id:'12345678' });
-  assert.equal(waiting.status, 200);
-  assert.deepEqual(await waiting.json(), { status:{ kitchen:'Web Kitchen', stage:'WAITING_FSSAI', tracked:false } });
-  const tracked = await post({ action:'STATUS', id:applicationId.toUpperCase() });
-  assert.deepEqual((await tracked.json()).status, { kitchen:'Test Kitchen', stage:'INFORMATION_REQUIRED', tracked:true });
-  const missing = await post({ action:'STATUS', id:'87654321' });
-  assert.equal(missing.status, 404);
-  assert.doesNotMatch(await missing.text(), /Sensitive/);
-  assert.equal((await post({ action:'STATUS', id:'not-a-reference' })).status, 400);
-  assert.ok(requests.slice(start).every(({ path }) => path === '/partner/application-status'));
-  const large = await post({ action:'STATUS', id:'12345678', padding:'x'.repeat(20000) });
-  assert.equal(large.status, 400);
+test('kitchen terms cover hygiene, surprise checks and responsibility', async () => {
+  const html = await (await fetch(origin + '/partner/kitchen-terms')).text();
+  for (const text of [/FSSAI/, /Surprise hygiene checks/, /without telling you first/, /food poisoning, an injury or a death/,
+    /don’t take away a customer’s legal rights/, /Draft for legal review before launch/, /kitchen-terms-v1/]) assert.match(html, text);
+  const signup = await (await fetch(origin + '/partner')).text();
+  assert.match(signup, /href="\/partner\/kitchen-terms"/);
+  for (const name of ['ruleHygiene', 'ruleChecks', 'ruleResponsibility', 'consent']) {
+    assert.match(signup, new RegExp(`<input(?=[^>]*name="${name}")(?=[^>]*required)`));
+  }
+  assert.match(await (await fetch(origin + '/terms')).text(), /Food safety and responsibility/);
+  assert.match(signup, /<s>₹2,499<\/s>.*Free now/);
+  const home = await (await fetch(origin + '/')).text();
+  assert.match(home, /Join Qavoo as a kitchen partner/);
+  assert.match(home, /Joining is free right now instead of ₹2,499/);
+  assert.match(home, /aria-label="Qavoo Partner downloads"/);
 });
 
 test('public website has no Admin workspace or staff proxy', async () => {

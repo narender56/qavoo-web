@@ -5,12 +5,12 @@ import { submissionIdPattern } from '../../../lib/submissions.mjs';
 
 const token = /^[a-f0-9]{64}$/i;
 const messages = {
-  OTP_INVALID: 'That code didn’t match. Check it and try again.',
-  OTP_EXPIRED: 'That code has expired. Send a new one.',
-  OTP_COOLDOWN: 'Wait before sending another code.',
-  OTP_SEND_LIMIT: 'Too many codes requested. Try again later.',
+  OTP_INVALID: 'That OTP didn’t match. Check it and try again.',
+  OTP_EXPIRED: 'That OTP has expired. Get a new one.',
+  OTP_COOLDOWN: 'Wait a moment before asking for another OTP.',
+  OTP_SEND_LIMIT: 'Too many OTPs requested. Try again later.',
   OTP_VERIFY_LIMIT: 'Too many incorrect attempts. Try again later.',
-  OTP_UNAVAILABLE: 'Verification is temporarily unavailable. Try again shortly.',
+  OTP_UNAVAILABLE: 'We can’t send an OTP right now. Try again shortly.',
   REGISTRATION_PAUSED: 'New applications are paused.',
 };
 
@@ -23,7 +23,7 @@ function reply(body, status = 200, retryAfter) {
 export async function POST(request) {
   if (!workspaceRequest(request)) return reply({ error: 'Open signup from the Qavoo website.' }, 403);
   const length = Number(request.headers.get('content-length'));
-  const invalid = () => reply({ error: 'Check the mobile number and code.' }, 400);
+  const invalid = () => reply({ error: 'Check the mobile number and OTP.' }, 400);
   if (!length || length > 1024 || request.headers.get('content-type')?.split(';')[0] !== 'application/json') {
     return invalid();
   }

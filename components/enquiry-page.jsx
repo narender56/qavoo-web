@@ -1,11 +1,7 @@
-import { effectiveTerms, feeTerms } from '../lib/launch.mjs';
 import { randomUUID } from 'node:crypto';
-import Image from 'next/image';
 import Link from 'next/link';
 import { submitEnquiry } from '../app/actions';
 import { openSubmissions, submissionIdPattern } from '../lib/submissions.mjs';
-import { acceptingApplications, registrationNotice } from '../lib/published-site.mjs';
-import { AppStoreLinks } from './app-store-links';
 import { EnquiryForm } from './enquiry-form';
 import { Intro } from './intro';
 
@@ -19,10 +15,8 @@ function getReceipt(path, reference) {
   }
 }
 
-export function EnquiryPage({ path, reference, launch, site = {}, deleteAccount = false, initialTopic, phoneVerification }) {
-  const partner = path === '/partner';
-  const open = !partner || acceptingApplications(site);
-  const receipt = !partner && getReceipt(path, reference);
+export function EnquiryPage({ path, reference, site = {}, deleteAccount = false, initialTopic }) {
+  const receipt = getReceipt(path, reference);
   if (receipt) {
     return (
       <div className="wrap readable content-block">
@@ -40,45 +34,6 @@ export function EnquiryPage({ path, reference, launch, site = {}, deleteAccount 
       </div>
     );
   }
-
-  if (partner) return (
-    <div className="wrap partner-signup">
-      <div className="partner-intro">
-        <Intro
-          kicker="Kitchen partners"
-          title={<>Grow your kitchen <em>with Qavoo</em></>}
-          lead="Set your own prices and offers, manage pickups, and track your monthly settlements."
-        />
-        {open ? <a className="partner-start" href="#kitchen-application">Request onboarding <span aria-hidden="true">↓</span></a> :
-          <Link className="partner-start" href="/partner/track">Track an existing application</Link>}
-      </div>
-      <div className="partner-form">
-        {open ? <EnquiryForm
-          path={path} action={submitEnquiry.bind(null,path,false)} submissionId={randomUUID()} phoneVerification={phoneVerification}
-        /> : <section id="kitchen-application" className="form-card">
-          <h2>New applications paused</h2><p>{registrationNotice(site)}</p>
-          <Link className="button button-outline" href="/contact">Contact us</Link>
-        </section>}
-      </div>
-      <aside className="partner-context" aria-label="Partner signup information">
-        <section className="launch-offer" id="partner-pricing" aria-labelledby="launch-heading">
-          <h2 id="launch-heading">{site.publicPlanTitle || 'Free self-service setup'}</h2>
-          <p>{site.publicPlanDescription || 'Launch · Self-service for every kitchen, including restaurants.'}</p>
-          <dl>
-            {[['Onboarding request','Free'],['Self-service setup','₹0'],['Monthly subscription','None'],
-              ['Order commission', launch?.commission ?? 'See Partner Payments']].map(([key,value]) =>
-              <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
-          </dl>
-          <p>{feeTerms(launch)}</p>
-          <small>{effectiveTerms(launch)}</small>
-          <div className="partner-links"><Link href="/partner/payment-terms">Payment terms</Link><Link href="/faq#partner-settlements">Partner FAQ</Link></div>
-        </section>
-        <p className="launch-next">Our onboarding team will contact you to help set up your kitchen. After approval, use Qavoo Partner to set up payouts and start receiving orders.</p>
-        <AppStoreLinks site={site} partner />
-        <Image className="form-photo" src="/assets/kitchen.jpg" alt="A home-cooked meal being prepared" width={504} height={504} unoptimized />
-      </aside>
-    </div>
-  );
 
   return (
     <div className="wrap form-layout">

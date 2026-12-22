@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { hostedWebsite } from '../lib/service-origin.mjs';
+import { kitchenTermsVersion } from '../lib/kitchen-terms.mjs';
 import { contactBody, forwardContacts } from '../lib/support-outbox.mjs';
 import { partnerApi } from '../lib/partner-api.mjs';
 import { publishedSite, registrationNotice } from '../lib/published-site.mjs';
@@ -23,12 +24,13 @@ export async function submitEnquiry(path, deleteAccount, previous, fields) {
     const {data,error,code} = await partnerApi('/partner/onboarding-requests', {
       requestId:submissionId,source:'web',consent:true,name,phone:'+91'+phone,kitchen,locality,
       ...(typeof proof === 'string' && /^[a-f0-9]{64}$/i.test(proof) && { phoneProof: proof }),
+      kitchenTermsVersion,
       ...(email && {email}),
       ...((helpTopic || helpNote) && {help:{topic:helpTopic || 'OTHER',...(helpNote && {note:helpNote})}}),
     });
     if (code === 'REGISTRATION_PAUSED') return { ...nextState, errors:[registrationNotice(await publishedSite())] };
     if (code === 'ONBOARDING_PHONE_PROOF_REQUIRED') {
-      return { ...nextState, verificationReset: randomUUID(), errors: ['Verify the mobile number before sending your request.'] };
+      return { ...nextState, verificationReset: randomUUID(), errors: ['We need to confirm your mobile number. Press Sign up to get an OTP.'] };
     }
     if (data?.status !== 'RECEIVED' || !submissionIdPattern.test(data.id ?? '')) {
       return { ...nextState, errors:[error || 'We could not confirm submission. Please try again.'] };

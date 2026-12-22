@@ -2,7 +2,7 @@ import { Policy } from '../../../components/policy';
 import { policies } from '../../../lib/policies.mjs';
 import { publishedSite, withPublishedPolicy } from '../../../lib/published-site.mjs';
 import { hostedWebsite } from '../../../lib/service-origin.mjs';
-import '../../../components/partner-wizard.css';
+import '../../partner/partner.css';
 
 const policy = policies['/privacy/partner'];
 

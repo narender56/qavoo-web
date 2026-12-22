@@ -29,7 +29,9 @@ Use the apps checkout’s `node tool/partner_local.mjs` launcher for first-time 
 
 [Kitchen enquiries](http://127.0.0.1:4177/partner) show published pricing and collect contact and kitchen basics, with optional FSSAI or other setup help. The backend accepts one enquiry and returns its reference. The website uses the Orders API for this form.
 
-Authorized staff open [Incoming requests](http://localhost:4178/kitchens/requests/incoming) to see the source, submitted details and any documents. **Complete application** prefills the five Admin steps. Applicants with an existing application can continue to [track it privately](http://127.0.0.1:4177/partner/track).
+Authorized staff open [Incoming requests](http://localhost:4178/kitchens/requests/incoming) to see the source, submitted details and any documents. **Complete application** prefills the five Admin steps. Applicants check their status in the Qavoo Partner app. [/partner/track](http://127.0.0.1:4177/partner/track) explains how and shows the download badges, which say “Coming soon” until the store links are published.
+
+[Kitchen terms and food safety](http://127.0.0.1:4177/partner/kitchen-terms) lives in `lib/kitchen-terms.mjs`. When its meaning changes, raise `kitchenTermsVersion` there and in `backend/src/local/kitchen-terms.ts`. Kitchens that have not gone live must then accept the new version. The wording is a draft and needs a lawyer’s review before launch.
 
 For local retries, set the same absolute `QAVOO_WEBSITE_DB` path in both apps. The launcher handles this automatically. With local configuration the dashboard accepts loopback requests only. A one-hour HTTP-only cookie carries an individual backend session. Sign-out, expiry, employee disablement and session revocation invalidate access. Owner-only access controls include department creation, role configuration, invitations and grant expiry. Scopes cover global, kitchen and department access. No email is sent. Keep the private invitation out of URLs and logs.
 
@@ -59,7 +61,7 @@ When the service is offline, the receipt shows a website reference. A global sup
 
 [Qavoo Admin](http://localhost:4178/) runs independently. The public website has no staff pages or staff API. Open **Settings → Content & campaigns** with a staff session and global publishing access. An author previews and submits settings, website content, coupons or opt-in inbox messages. A different employee approves the change. Scheduling uses India time in the editor and UTC instants in the API. Copy a previous version into a new draft to roll back a live setting.
 
-Public pages read approved fields from `GET /published` and the public Launch catalog. Keep draft history and employee review information inside the staff workspace. Registration pauses preserve application tracking and account deletion access. Use `npm test` and `npm run build` for local checks.
+Public pages read approved fields from `GET /published` and the public Launch catalog. Keep draft history and employee review information inside the staff workspace. Registration pauses preserve the application status page and account deletion access. Use `npm test` and `npm run build` for local checks.
 
 ## Local service desk
 

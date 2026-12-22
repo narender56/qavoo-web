@@ -14,7 +14,7 @@ const questions = [
   ['How does Qavoo round my bill?', 'After tax and fees, we round the total once to the nearest rupee. Below 50 paise we round down. At 50 paise or more we round up. ₹263.45 becomes ₹263, while ₹263.50 and ₹263.80 both become ₹264. Checkout shows the adjustment before you order.'],
   ['How do I get my order?', 'You collect it from the kitchen. The app shows the pickup address and tells you when your order is ready. Show your six-digit pickup code when you arrive.'],
   ['Can I ask about ingredients or allergies?', 'Check the dish description and ask the kitchen before ordering if you need to verify an ingredient or how a dish is prepared.'],
-  ['How do I become a kitchen partner?', 'Send an application with your locality and the food you cook. Applying does not list your kitchen or take it live.'],
+  ['How do I become a kitchen partner?', 'Sign up on this website or in the Qavoo Partner app. You need to follow our kitchen hygiene rules and have a valid FSSAI registration or licence. Applying does not list your kitchen or take it live.'],
 ];
 
 const settlementQuestions = [
@@ -55,7 +55,7 @@ export default async function FAQPage() {
             <details key={question}><summary>{question}</summary><p>{answer}</p></details>
           ))}
         </div>
-        <p><Link href="/partner/payment-terms">Read the partner payment and settlement terms</Link></p>
+        <p><Link href="/partner/payment-terms">Read about kitchen pricing and payments</Link></p>
       </section>
       <Link className="button button-outline" href="/contact">Contact us</Link>
       <section id="legal-and-help">

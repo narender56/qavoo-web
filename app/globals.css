@@ -107,10 +107,15 @@ a.app-store-badge:hover { border-color: white; background: #2c262a; color: white
 .hygiene img { aspect-ratio: 1.6; object-fit: cover; border-radius: 1rem; }
 .hygiene h2 { text-wrap: initial; }
 .hygiene p { margin-top: .75rem; color: var(--muted); }
-.partner-callout { display: flex; justify-content: space-between; align-items: center; gap: 1.35rem; margin-block: clamp(2.5rem, 7vw, 5.35rem); padding: clamp(1.4rem, 5vw, 3.25rem); background: var(--red-deep); color: white; border-radius: 1.1rem; }
-.partner-callout h2 { text-wrap: initial; }
-.partner-callout p { max-width: 33rem; margin-top: .7rem; }
-.partner-callout a { flex-shrink: 0; }
+.partner-callout { display: grid; grid-template-columns: 1.15fr .85fr; overflow: hidden; margin-block: clamp(2.5rem, 7vw, 5.35rem); background: var(--red-deep); color: white; border-radius: 1.4rem; }
+.partner-callout-copy { padding: clamp(1.5rem, 5vw, 3.5rem); }
+.partner-callout img { width: 100%; height: 100%; min-height: 15rem; object-fit: cover; }
+.partner-callout p { max-width: 33rem; margin-top: .8rem; }
+.partner-callout .partner-callout-kicker { margin: 0 0 .6rem; color: #ffd9dc; font-weight: 750; }
+.partner-callout-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .9rem 1.4rem; margin-top: 1.5rem; }
+.partner-callout .partner-callout-link { color: white; font-weight: 700; }
+.partner-callout .partner-callout-app { margin-top: 1.7rem; font-weight: 700; }
+.partner-callout .app-store-links { margin-top: .7rem; }
 .partner-callout a:focus-visible { outline-color: white; }
 .footer { background: var(--header); color: #fff3f1; padding: 1.45rem 0 1.1rem; font-size: .875rem; line-height: 1.45; }
 .footer a { display: inline-block; padding-block: .12rem; color: #efdbdf; text-decoration: none; }
@@ -138,6 +143,10 @@ details p { margin-top: .55rem; color: var(--muted); }
 .form-layout { display: grid; grid-template-columns: .92fr 1.08fr; align-items: start; gap: clamp(1.5rem, 6vw, 5rem); padding-block: clamp(2.5rem, 7vw, 5.5rem); }
 .form-photo { margin-top: 1.7rem; max-width: 27rem; object-fit: cover; aspect-ratio: 1.5; border-radius: .95rem; }
 .form-card { min-width: 0; display: grid; gap: .95rem; padding: clamp(1rem, 4vw, 2.35rem); background: var(--paper); border: 1px solid var(--line); border-radius: 1rem; box-shadow: 0 15px 44px #37121b0a; }
+.form-step { min-width: 0; display: grid; gap: .95rem; }
+.form-step[hidden] { display: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.field-hint { color: var(--muted); font-size: .9rem; font-weight: 500; }
 .form-card h2, .office h2 { font-size: clamp(1.65rem, 3vw, 2.4rem); }
 .form-note { color: var(--muted); margin-top: -.5rem; }
 .form-card button:disabled { opacity: .7; cursor: wait; }
@@ -185,21 +194,10 @@ details p { margin-top: .55rem; color: var(--muted); }
   .home-hero h1 { font-size: clamp(2.5rem, 10vw, 3.1rem); }
   .home-hero .actions { margin-top: 1.2rem; }
   .home-hero .button { padding-inline: .8rem; min-height: 2.9rem; }
-  .partner-callout { align-items: flex-start; flex-direction: column; }
+  .partner-callout { grid-template-columns: minmax(0, 1fr); }
+  .partner-callout img { max-height: 16rem; }
 }
 
-.application-note { padding:1rem; border-radius:.85rem; background:#fff6f3; font-size:.88rem; }
-.tracking-actions { display:flex; flex-wrap:wrap; gap:.75rem; }
-.tracking { max-width:42rem; padding-block:clamp(1.5rem,5vw,4rem); }
-.tracking h1 { font-size:clamp(2rem,4vw,3rem); margin-block:1.4rem; }
-.tracking h2 { font-size:1.5rem; letter-spacing:-.03em; overflow-wrap:anywhere; }
-.tracking .form-card { margin-bottom:1.3rem; padding:clamp(1rem,3vw,2rem); }
-.tracking .eyebrow { margin-bottom:.45rem; }
-.tracking ol { margin:0; padding-left:1rem; border-left:2px solid #ffcece; list-style:none; }
-.tracking li { position:relative; margin-bottom:.8rem; }
-.tracking li::before { content:""; position:absolute; left:-1.38rem; top:.5rem; width:.65rem; height:.65rem; background:var(--red); border-radius:50%; }
-.tracking time { display:block; font-size:.8rem; color:var(--muted); }
-.tracking p { overflow-wrap:anywhere; }
 .application-fields { display:grid; gap:1rem; border-block:1px solid var(--line); padding-block:1rem; }
 
 .draft-fields { display:grid; min-width:0; border:0; margin:0; padding:0; gap:1rem; }

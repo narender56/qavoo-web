@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { AppStoreLinks } from '../components/app-store-links';
 import { Intro } from '../components/intro';
 import { MealPriceExamples } from '../components/meal-price-examples';
+import { joiningTerms, publishedLaunch } from '../lib/launch.mjs';
 import { cityNames, publishedSite } from '../lib/published-site.mjs';
 
 const steps = [
@@ -12,7 +13,7 @@ const steps = [
 ];
 
 export default async function HomePage() {
-  const site = await publishedSite();
+  const [site, launch] = await Promise.all([publishedSite(), publishedLaunch()]);
   const cities = cityNames(site.serviceCities);
   return (
     <>
@@ -51,12 +52,19 @@ export default async function HomePage() {
           </ol>
         </div>
       </section>
-      <section className="wrap partner-callout">
-        <div>
-          <h2>{site.publicPlanTitle || 'Grow your kitchen with Qavoo'}</h2>
-          <p>{site.publicPlanDescription || 'Apply and set up for free. Qavoo deducts a commission from kitchen earnings on completed orders.'}</p>
+      <section className="wrap partner-callout" aria-labelledby="partner-heading">
+        <div className="partner-callout-copy">
+          <p className="partner-callout-kicker">For home kitchens</p>
+          <h2 id="partner-heading">{site.publicPlanTitle || 'Join Qavoo as a kitchen partner'}</h2>
+          <p>{site.publicPlanDescription || `Sell the food you already cook well. ${joiningTerms(launch)} You pay a commission only on completed orders.`}</p>
+          <div className="partner-callout-actions">
+            <Link className="button button-light" href="/partner#kitchen-application">Sign up online</Link>
+            <Link className="partner-callout-link" href="/partner">See how it works</Link>
+          </div>
+          <p className="partner-callout-app">Or sign up in the Qavoo Partner app</p>
+          <AppStoreLinks site={site} partner />
         </div>
-        <Link className="button button-light" href="/partner">Join Qavoo for free</Link>
+        <Image src="/assets/kitchen.jpg" alt="Paneer curry with rice" width={504} height={504} unoptimized />
       </section>
     </>
   );
