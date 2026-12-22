@@ -26,6 +26,7 @@ let overload;
 let published;
 let verifyOnboardingPhone = false;
 const onboardingId = randomUUID();
+const onboardingReference = '48201736';
 const onboardingChallenge = randomBytes(32).toString('hex');
 const onboardingPhoneProof = randomBytes(32).toString('hex');
 const api = createBackend(async (req, res) => {
@@ -75,7 +76,7 @@ const api = createBackend(async (req, res) => {
     } else if (verifyOnboardingPhone && JSON.parse(payload).phoneProof !== onboardingPhoneProof) {
       res.statusCode = 409;
       res.end(JSON.stringify({code:'ONBOARDING_PHONE_PROOF_REQUIRED'}));
-    } else res.end(JSON.stringify({id:onboardingId,status:'RECEIVED'}));
+    } else res.end(JSON.stringify({id:onboardingId,reference:onboardingReference,status:'RECEIVED'}));
   } else if (req.url === '/rider/auth') {
     res.end(JSON.stringify({token:riderToken,rider:{id:'rider-test'}}));
   } else if (req.url.split('?')[0] === '/rider/jobs') {
@@ -86,6 +87,11 @@ const api = createBackend(async (req, res) => {
   } else if (req.url === '/rider/applications') {
     res.end(JSON.stringify(req.method === 'GET' ? {zones:[{id:'test-hyd',name:'Hyderabad',internalKey:'private'}]} :
       {id:applicationId,status:'PENDING',internalKey:'private'}));
+  } else if (req.url === '/partner/application-status') {
+    const { reference } = JSON.parse(payload);
+    if (reference === '12345678') res.end(JSON.stringify({ kitchen: 'Web Kitchen', stage: 'WAITING_FSSAI', canManage: false, tracked: false }));
+    else if (reference === applicationId) res.end(JSON.stringify({ kitchen: 'Test Kitchen', stage: 'INFORMATION_REQUIRED', canManage: true, tracked: true }));
+    else { res.statusCode = 404; res.end(JSON.stringify({ code: 'APPLICATION_REFERENCE_NOT_FOUND', message: 'Sensitive backend detail' })); }
   } else if (req.url === '/partner/applicant') {
     const { action, code } = JSON.parse(payload);
     if (action === 'SEND_CODE') res.end(JSON.stringify({ challengeToken: 'challenge' }));
@@ -418,7 +424,7 @@ test('keeps general Contact focused on support and accepts direct account deleti
   });
   const invalid = await submit(path, body);
   const invalidHtml = await invalid.text();
-  assert.match(invalidHtml, /10-digit Indian mobile/);
+  assert.match(invalidHtml, /10-digit mobile number/);
   assert.match(invalidHtml, /Choose the Qavoo app/);
   assert.match(invalidHtml, /Confirm that you want to request deletion/);
 
@@ -458,7 +464,7 @@ test('rejects invalid details and unsafe origins without persisting forms', asyn
   });
   const invalid = await submit('/partner', body);
   const html = await invalid.text();
-  assert.match(html, /10-digit Indian mobile/);
+  assert.match(html, /10-digit mobile number/);
   assert.match(html, /valid email/);
   assert.match(html, /Confirm that/);
   assert.match(html, /&lt;Test name&gt;/);
@@ -544,7 +550,8 @@ test('short website enquiry shows published pricing and sends only request detai
   const receipt = await (await submit('/partner',form)).text();
   assert.match(receipt,/Request received/);
   assert.match(receipt,/Keep this reference for follow-up/);
-  assert.ok(receipt.includes(onboardingId));
+  assert.ok(receipt.includes(onboardingReference));
+  assert.ok(!receipt.includes(onboardingId));
   assert.doesNotMatch(receipt,/Pending verification|9876543210|Help with registration/);
   const sent = requests.slice(start).filter(req => req.path === '/partner/onboarding-requests');
   assert.deepEqual(sent.at(-2),sent.at(-1));
@@ -697,9 +704,39 @@ test('private tracking requires a case-specific grant and keeps evidence, identi
     assert.equal((await post(input, cookie)).status, 200);
     assert.deepEqual(requests.at(-1), { path:'/partner/applicant', auth:'Bearer ' + caseToken, body });
   }
+  const png = Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), Buffer.alloc(32)]).toString('base64');
+  const ownerId = { requestId:randomUUID(), kind:'OWNER_DOCUMENT', title:'Owner ID', base64:png };
+  const withDocument = { action:'CORRECT', version:1, documents:[{ ...ownerId, bytes:'ignored' }] };
+  assert.equal((await post({ ...withDocument, id:applicationId }, cookie)).status, 200);
+  assert.deepEqual(requests.at(-1), { path:'/partner/applicant', auth:'Bearer ' + caseToken,
+    body:{ action:'CORRECT', version:1, documents:[ownerId] } });
+  for (const documents of [[{ ...ownerId, kind:'BANK_STATEMENT' }], [ownerId, { ...ownerId, requestId:randomUUID() }],
+    [{ ...ownerId, base64:'A'.repeat(700000) }], 'file']) {
+    assert.equal((await post({ action:'CORRECT', version:1, id:applicationId, documents }, cookie)).status, 400);
+  }
+  assert.equal((await post({ action:'CORRECT', version:1, id:applicationId, documents:[] }, cookie)).status, 400);
   assert.equal((await post({ ...view, action:'APPROVE' }, cookie)).status, 400);
   const logout = await post({ ...view, action:'LOGOUT' }, cookie);
   assert.match(logout.headers.get('set-cookie'), /Max-Age=0/);
+});
+
+test('tracking a reference shows unconverted requests without sending a code', async () => {
+  const post = body => fetch(origin + '/partner/track/api', {
+    headers: { Origin: origin, 'Content-Type': 'application/json' }, method:'POST', body:JSON.stringify(body),
+  });
+  const start = requests.length;
+  const waiting = await post({ action:'STATUS', id:'12345678' });
+  assert.equal(waiting.status, 200);
+  assert.deepEqual(await waiting.json(), { status:{ kitchen:'Web Kitchen', stage:'WAITING_FSSAI', tracked:false } });
+  const tracked = await post({ action:'STATUS', id:applicationId.toUpperCase() });
+  assert.deepEqual((await tracked.json()).status, { kitchen:'Test Kitchen', stage:'INFORMATION_REQUIRED', tracked:true });
+  const missing = await post({ action:'STATUS', id:'87654321' });
+  assert.equal(missing.status, 404);
+  assert.doesNotMatch(await missing.text(), /Sensitive/);
+  assert.equal((await post({ action:'STATUS', id:'not-a-reference' })).status, 400);
+  assert.ok(requests.slice(start).every(({ path }) => path === '/partner/application-status'));
+  const large = await post({ action:'STATUS', id:'12345678', padding:'x'.repeat(20000) });
+  assert.equal(large.status, 400);
 });
 
 test('public website has no Admin workspace or staff proxy', async () => {

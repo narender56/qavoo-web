@@ -7,10 +7,12 @@ export function Field({ label, name, values, ...inputProps }) {
 }
 
 export function KitchenFields({ values, correction = false }) {
+  // Staff can leave these blank, so a correction must not be blocked by them.
+  const optional = key => correction && !values[key];
   return <>
     <Field values={values} name="kitchen" label="Kitchen name" maxLength={100} required />
-    <label className="field">Business type
-      <select name="businessType" required defaultValue={values.businessType ?? ''}>
+    <label className="field">{optional('businessType') ? 'Business type (optional)' : 'Business type'}
+      <select name="businessType" required={!optional('businessType')} defaultValue={values.businessType ?? ''}>
         <option value="">Choose a business type</option>
         {Object.entries(businessTypes).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
       </select>
@@ -26,8 +28,8 @@ export function KitchenFields({ values, correction = false }) {
       <Field values={values} name="longitude" label="Longitude" type="number" step="any" min={-180} max={180} required />
     </>}
     <Field values={values} name="fssai" label="FSSAI number (optional)" inputMode="numeric" pattern="[0-9]{14}" maxLength={14} placeholder="14 digits" />
-    <label className="field">GST registration
-      <select name="taxStatus" required defaultValue={values.taxStatus ?? ''}>
+    <label className="field">{optional('taxStatus') ? 'GST registration (optional)' : 'GST registration'}
+      <select name="taxStatus" required={!optional('taxStatus')} defaultValue={values.taxStatus ?? ''}>
         <option value="">Choose your status</option>
         {Object.entries(taxStatuses).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
       </select>

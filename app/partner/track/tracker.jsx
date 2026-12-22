@@ -2,18 +2,65 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Field, KitchenFields } from '../../../components/kitchen-fields';
-import { applicationStages, changedDetails, recoverApplicationDraft, rejectionReasons, remedies } from '../../../lib/kitchen-application.mjs';
+import { applicationStages, changedDetails, documentFileBytes, documentKinds, documentTotalBytes, recoverApplicationDraft,
+  rejectionReasons, remedies } from '../../../lib/kitchen-application.mjs';
 
 const format = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
 const guidance = {
   SUBMITTED: 'We received your details. The team will review your application.',
   UNDER_REVIEW: 'Our team is checking your application.',
   VERIFICATION_PENDING: 'We’re verifying your business details and location.',
-  INFORMATION_REQUIRED: 'Check the reviewer’s request and send the updated information.',
+  INFORMATION_REQUIRED: 'Check the reviewer’s request, then update your details or add the documents they asked for.',
   APPROVED: 'Sign in to Qavoo Partner to complete your setup. Orders stay paused until you activate and open your kitchen.',
   REJECTED: 'Review the reason below and choose an available next step.',
   APPEAL_PENDING: 'A different reviewer will assess your appeal.',
 };
+
+// Requests the onboarding team has not turned into an application yet.
+const requestGuidance = {
+  RECEIVED: 'Our onboarding team will contact you to complete your application. Keep this reference.',
+  WAITING_FSSAI: 'Our onboarding team will contact you about your FSSAI licence before preparing your application.',
+  UNDER_REVIEW: 'Our onboarding team is preparing your application.',
+  REJECTED: 'This request was closed. Contact Qavoo with this reference if you have questions.',
+};
+
+function encode(bytes) {
+  let binary = '';
+  for (let start = 0; start < bytes.length; start += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
+  }
+  return btoa(binary);
+}
+
+async function readDocuments(form) {
+  const documents = [];
+  let total = 0;
+  for (const [kind, title] of Object.entries(documentKinds)) {
+    const file = form.get('document-' + kind);
+    if (!(file instanceof File) || !file.size) continue;
+    const photo = kind.endsWith('_PHOTO');
+    if (file.type && !(photo ? /^image\/(jpeg|png)$/ : /^(image\/(jpeg|png)|application\/pdf)$/).test(file.type)) {
+      return { error: `${title}: choose a ${photo ? 'JPEG or PNG photo' : 'PDF, JPEG or PNG file'}.` };
+    }
+    total += file.size;
+    if (file.size > documentFileBytes || total > documentTotalBytes) {
+      return { error: 'Choose documents up to 512 KB each and 1 MB in total.' };
+    }
+    documents.push({ requestId: crypto.randomUUID(), kind, title, base64: encode(new Uint8Array(await file.arrayBuffer())) });
+  }
+  return { documents };
+}
+
+function DocumentFields() {
+  return <fieldset className="draft-fields">
+    <legend>Documents (optional)</legend>
+    <p className="form-note">Add any documents the reviewer asked for. Use PDF, JPEG or PNG files up to 512 KB each and 1 MB in total. Photos must be JPEG or PNG.</p>
+    {Object.entries(documentKinds).map(([kind, title]) => <label className="field" key={kind}>{title}
+      <input type="file" name={'document-' + kind} accept={kind.endsWith('_PHOTO')
+        ? '.jpg,.jpeg,.png,image/jpeg,image/png' : '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png'} />
+    </label>)}
+  </fieldset>;
+}
 
 function History({ record }) {
   return <section className="form-card">
@@ -36,6 +83,7 @@ const expired = 'Session ended. Verify your number again.';
 export function Tracker() {
   const [challenge, setChallenge] = useState('');
   const [record, setRecord] = useState(null);
+  const [lookup, setLookup] = useState(null);
   const [mode, setMode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -54,7 +102,7 @@ export function Tracker() {
     sequence.current++;
     deadline.current = 0;
     resetEditor();
-    setRecord(null); setChallenge(''); setError(message); setBusy(false);
+    setRecord(null); setLookup(null); setChallenge(''); setError(message); setBusy(false);
   }
 
   useEffect(() => {
@@ -114,24 +162,60 @@ export function Tracker() {
     }
   }
 
-  function submit(event) {
+  // Check the reference first. Requests that are not yet an application
+  // show their status without a code, which they could never receive.
+  async function check(form) {
+    const id = form.get('reference').trim();
+    const request = ++sequence.current;
+    setBusy(true);
+    setError('');
+    let tracked = false;
+    try {
+      const response = await fetch('/partner/track/api', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'STATUS', id }),
+      });
+      const result = await response.json();
+      if (sequence.current !== request) return;
+      if (!response.ok || !result.status) return setError(result.error || 'Could not check this reference.');
+      if (!result.status.tracked) return setLookup({ ...result.status, reference: id });
+      tracked = true;
+    } catch {
+      if (sequence.current === request) setError('Could not reach Qavoo. Check your connection and try again.');
+    } finally {
+      if (sequence.current === request && !tracked) setBusy(false);
+    }
+    if (tracked) return send('SEND_CODE', { id, phone: '+91' + form.get('phone') });
+  }
+
+  async function submit(event) {
     event.preventDefault();
     if (busy || stale) return;
     const form = new FormData(event.currentTarget);
     if (!record) {
       if (challenge) return send('VERIFY_CODE', { challengeToken: challenge, code: form.get('code') });
-      return send('SEND_CODE', { id: form.get('reference').trim(), phone: '+91' + form.get('phone') });
+      return check(form);
     }
     if (mode === 'APPEAL') return send(mode, { reason: form.get('reason') });
     const { values, error } = changedDetails(record.fields, form);
-    if (error || !Object.keys(values).length) return setError(error || 'Make a change before resubmitting.');
-    send(mode, { fields: values });
+    if (error) return setError(error);
+    const { documents, error: fileError } = await readDocuments(form);
+    if (fileError) return setError(fileError);
+    const changed = Object.keys(values).length > 0;
+    if (!changed && !documents.length) return setError('Change a detail or add a document before resubmitting.');
+    send(mode, { ...(changed && { fields: values }), ...(documents.length && { documents }) });
   }
 
   const fields = draft?.fields || record?.fields;
   const alert = error && <p className="form-errors" role="alert">{error}</p>;
+  if (lookup) return <section className="form-card" role="status">
+    <div><p className="eyebrow">{applicationStages[lookup.stage] || applicationStages.RECEIVED}</p><h2>{lookup.kitchen}</h2></div>
+    <p className="reference">{lookup.reference}</p>
+    <p>{requestGuidance[lookup.stage] || requestGuidance.RECEIVED}</p>
+    <button className="button button-outline" type="button" onClick={() => clear()}>Check another reference</button>
+  </section>;
   if (!record) return <form className="form-card" method="post" onSubmit={submit} autoComplete="off">
-    <p className="application-note">Use the mobile number from your application to get a verification code.</p>
+    <p className="application-note">Enter your reference and mobile number. If your application is ready to manage, we’ll send a verification code to that number.</p>
     {challenge ? <>
       <h2>Verify your number</h2>
       <p>Enter the six-digit code for your registered mobile number. It expires in five minutes.</p>
@@ -139,7 +223,7 @@ export function Tracker() {
         <input required name="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code"/>
       </label>
     </> : <>
-      <p>Use your application reference and the mobile number you applied with. Access lasts 15 minutes.</p>
+      <p>Use your request or application reference and the mobile number you applied with. Access lasts 15 minutes.</p>
       <label className="field">Application reference<input name="reference" maxLength={100} required/></label>
       <label className="field">Registered mobile number
         <span className="phone-field"><span>+91</span>
@@ -148,7 +232,7 @@ export function Tracker() {
       </label>
     </>}
     {alert}
-    <button className="button" disabled={busy}>{busy ? 'Checking…' : challenge ? 'Verify and view' : 'Request code'}</button>
+    <button className="button" disabled={busy}>{busy ? 'Checking…' : challenge ? 'Verify and view' : 'Continue'}</button>
     {challenge && <button className="button button-outline" disabled={busy} type="button" onClick={() => clear()}>Start again</button>}
   </form>;
 
@@ -175,11 +259,12 @@ export function Tracker() {
           <Field values={fields} name="name" label="Full name" maxLength={100} required />
           <Field values={fields} name="email" label="Email address" type="email" maxLength={254} required />
           <KitchenFields values={fields} correction />
-          <p>Resubmitting sends your details back for verification.</p>
+          <DocumentFields />
+          <p>Resubmitting sends your details and any new documents back for verification.</p>
         </>}
         </fieldset>
         {draft && <div className="application-note" role="status">
-          <strong>Latest status loaded. Review your draft before sending.</strong>
+          <strong>Latest status loaded. Review your draft and choose any documents again before sending.</strong>
           {draft.conflicts?.map(({key,latest,draft}) => <p key={key}>
             {fieldLabels[key]} changed elsewhere. Current value · {latest || 'Blank'}<br/>
             Your draft · {draft || 'Blank'}

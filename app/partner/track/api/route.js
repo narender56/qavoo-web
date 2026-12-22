@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { workspaceRequest } from '../../../../lib/service-origin.mjs';
 import { partnerApi } from '../../../../lib/partner-api.mjs';
-import { changeFields } from '../../../../lib/kitchen-application.mjs';
+import { applicationReference, changeFields, documentUploads } from '../../../../lib/kitchen-application.mjs';
 
 const cookie = 'qavoo_case';
 const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(value);
@@ -32,13 +32,28 @@ export async function POST(request) {
     return reply({ error: 'Open this page from the configured Qavoo website.' }, 403);
   }
   const length = Number(request.headers.get('content-length'));
-  if (!length || length > 12288 || request.headers.get('content-type')?.split(';')[0] !== 'application/json') {
+  // Corrections can carry up to 1 MiB of documents, encoded as base64.
+  if (!length || length > 1600000 || request.headers.get('content-type')?.split(';')[0] !== 'application/json') {
     return reply({ error: 'Invalid request.' }, 400);
   }
   const invalid = () => reply({ error: 'Check the details and try again.' }, 400);
   const input = await request.json().catch(() => null);
   if (!input || typeof input !== 'object') return invalid();
   const { action, version, id, phone, fields, challengeToken, code } = input;
+  if (length > 12288 && action !== 'CORRECT' && action !== 'REAPPLY') return invalid();
+  if (action === 'STATUS') {
+    // A reference alone shows only the kitchen name and stage, as in Partner.
+    if (typeof id !== 'string' || !applicationReference.test(id.trim())) return invalid();
+    const result = await partnerApi('/partner/application-status', { reference: id.trim().toLowerCase() });
+    if (result.status === 404) return reply({ error: 'No application was found for that reference. Check the reference and try again.' }, 404);
+    if (result.status === 400) return invalid();
+    const status = result.data;
+    if (result.error || typeof status?.stage !== 'string' || typeof status.kitchen !== 'string') {
+      return reply({ error: result.error || 'Could not check this reference. Try again shortly.' }, result.status || 502);
+    }
+    // Older services omit the flag, so they keep the previous code sign-in.
+    return reply({ status: { kitchen: status.kitchen, stage: status.stage, tracked: status.tracked !== false } });
+  }
   const [caseId, token] = (request.cookies.get(cookie)?.value || '').split('.');
   const body = { action };
   const authenticate = action === 'SEND_CODE' || action === 'VERIFY_CODE';
@@ -60,9 +75,12 @@ export async function POST(request) {
         if (typeof input.reason !== 'string' || input.reason.trim().length < 10 || input.reason.length > 300) return invalid();
         body.reason = input.reason.trim();
       } else {
-        if (!fields || typeof fields !== 'object') return invalid();
-        body.fields = pick(fields, changeFields);
-        if (!Object.keys(body.fields).length) return invalid();
+        const documents = documentUploads(input.documents);
+        if (!documents || (fields !== undefined && (!fields || typeof fields !== 'object'))) return invalid();
+        const changes = fields ? pick(fields, changeFields) : {};
+        if (!Object.keys(changes).length && !documents.length) return invalid();
+        if (Object.keys(changes).length) body.fields = changes;
+        if (documents.length) body.documents = documents;
       }
     }
   }

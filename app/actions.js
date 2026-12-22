@@ -33,7 +33,8 @@ export async function submitEnquiry(path, deleteAccount, previous, fields) {
     if (data?.status !== 'RECEIVED' || !submissionIdPattern.test(data.id ?? '')) {
       return { ...nextState, errors:[error || 'We could not confirm submission. Please try again.'] };
     }
-    return {reference:data.id};
+    // Staff search by the short reference. Older services return only the ID.
+    return {reference:/^[1-9]\d{7}$/.test(data.reference ?? '') ? data.reference : data.id};
   }
 
   if (hostedWebsite()) {

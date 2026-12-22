@@ -73,7 +73,7 @@ export function EnquiryForm({ path, action, submissionId, deleteAccount, initial
         <Field values={values} name="name" label={partner ? "Your name" : "Full name"} autoComplete="name" maxLength={100} required />
         <Field values={values} name="email" label={deleteAccount ? 'Email for follow-up' : partner ? 'Email address (optional)' : 'Email address'} type="email" autoComplete="email" maxLength={254} required={!partner} />
         {((partner && !phoneVerification) || deleteAccount) && (
-          <MobileNumber label={deleteAccount ? 'Mobile number used to sign in' : 'Indian mobile number'} value={values.phone} />
+          <MobileNumber label={deleteAccount ? 'Mobile number used to sign in' : 'Your mobile number'} value={values.phone} />
         )}
       </Fragment>
       {partner && phoneVerification && <PartnerPhoneVerification

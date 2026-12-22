@@ -223,7 +223,7 @@ function Job({job,run,busy,error,localOffset,onUpdate,connected}) {
 
   return <article className="rider-card rider-job">
     <div className="rider-line"><h2>{job.kitchenName || 'Delivery order'}</h2><span className="rider-tag">{fleetLabel(job.status)}</span></div>
-    <p className="rider-id">#{job.id}</p>
+    <p className="rider-id">#{job.orderReference || job.id.slice(0,10)}</p>
     <dl className="rider-facts">
       {job.zoneName && <div><dt>Service zone</dt><dd>{job.zoneName}</dd></div>}
       {Number.isFinite(job.distanceMeters ?? job.meters) && <div><dt>Estimated distance</dt><dd>{((job.distanceMeters ?? job.meters) / 1000).toFixed(1)} km</dd></div>}
@@ -234,7 +234,7 @@ function Job({job,run,busy,error,localOffset,onUpdate,connected}) {
     </dl>
     {job.rateBreakdown && <details><summary>Pay breakdown</summary><dl className="rider-facts">
       {Object.entries({basePaise:'Base pay',distancePaise:'Extra distance',peakPaise:'Peak add-on',
-        weatherPaise:'Weather add-on',tipPaise:'Tip',waitingPaise:'Waiting pay',compensationPaise:'Approved adjustment'})
+        weatherPaise:'Weather add-on',tipPaise:'Tip',waitingPaise:'Waiting pay',compensationPaise:'Failed trip pay'})
         .filter(([key]) => Number.isInteger(job.rateBreakdown[key]) && job.rateBreakdown[key] >= 0)
         .map(([key,label]) => <div key={key}><dt>{label}</dt><dd>{money(job.rateBreakdown[key])}</dd></div>)}
       </dl></details>}
@@ -278,7 +278,7 @@ function Statements({payouts,earnings,held}) {
     <p>Transfer confirmation and bank matching are recorded separately.</p>
     {held && <p className="rider-note">New payouts are on hold. Earlier payment activity stays in your statements.</p>}
     {payouts.length ? payouts.map(row => <article key={row.id} className="rider-statement">
-      <div className="rider-line"><h3>Week of {row.cycle}</h3><span className="rider-tag">{fleetLabel(row.status)}</span></div>
+      <div className="rider-line"><h3>{row.number ? `Payout ${row.number} · week of ${row.cycle}` : `Week of ${row.cycle}`}</h3><span className="rider-tag">{fleetLabel(row.status)}</span></div>
       <dl className="rider-facts"><div><dt>Amount</dt><dd>{money(row.amountPaise)}</dd></div>
         {row.destinationHint && <div><dt>Payout destination</dt><dd>{row.destinationHint}</dd></div>}
         {row.providerRef && <div><dt>Transfer reference</dt><dd>{row.providerRef}</dd></div>}
@@ -287,9 +287,9 @@ function Statements({payouts,earnings,held}) {
     <h3>Recent earnings activity</h3>
     {!earnings.length && <p>No earnings recorded yet.</p>}
     {earnings.map(row => <article key={row.id} className="rider-statement">
-      <div className="rider-line"><strong>{row.kind === 'COMPENSATION' ? 'Approved adjustment' : 'Delivery earnings'}</strong>
+      <div className="rider-line"><strong>{row.kind === 'COMPENSATION' ? 'Failed trip pay' : 'Delivery earnings'}</strong>
         <strong>{money(row.amountPaise)}</strong></div>
-      <p>#{row.jobId.slice(0,12)} · {row.payoutId ? 'Included in a payout' : 'Awaiting payout'}</p>
+      <p>#{row.orderReference || row.jobId.slice(0,12)} · {row.payoutId ? 'Included in a payout' : 'Awaiting payout'}</p>
     </article>)}
   </section>;
 }
@@ -514,7 +514,7 @@ export function RiderWorkspace() {
               rider.availability ? 'New offers will appear here.' : 'Go available when you’re ready to deliver.'}</p></section>}
           {!!data.history?.length && <details className="rider-card">
             <summary>Recent deliveries</summary>
-            {data.history.map(job => <p key={job.id}>#{job.id.slice(0,10)} · {fleetLabel(job.status)}</p>)}
+            {data.history.map(job => <p key={job.id}>#{job.orderReference || job.id.slice(0,10)} · {fleetLabel(job.status)}</p>)}
             {historyError && <p className="rider-error" role="alert">{historyError}</p>}
             {data.nextCursor && <button type="button" disabled={historyBusy || stale} onClick={olderDeliveries}>
               {historyBusy ? 'Loading deliveries…' : historyError ? 'Retry older deliveries' : 'Load older deliveries'}</button>}
