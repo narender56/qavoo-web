@@ -630,7 +630,7 @@ test('kitchen terms cover hygiene, surprise checks and responsibility', async ()
   const home = await (await fetch(origin + '/')).text();
   assert.match(home, /Join Qavoo as a kitchen partner/);
   assert.match(home, /Joining is free right now instead of ₹2,499/);
-  for (const page of [signup, home]) assert.match(page, /<strong>5%<\/strong>.*?Instead of 30% commission in other apps/s);
+  for (const page of [signup, home]) assert.match(page, /<strong>5%<\/strong>.*?Instead of up to 30% commission in other apps/s);
   assert.match(home, /aria-label="Qavoo Partner downloads"/);
 });
 

@@ -18,7 +18,7 @@ export function CommissionHighlight({ launch }) {
   if (launch?.commission === undefined) return null;
   return <p className="commission-highlight">
     <strong>{launch.commission}</strong>
-    <span><b>commission, only when you sell</b> Instead of 30% commission in other apps</span>
+    <span><b>commission, only when you sell</b> Instead of up to 30% commission in other apps</span>
   </p>;
 }
 
