@@ -509,6 +509,8 @@ test('kitchen terms cover hygiene, surprise checks and responsibility', async ()
   assert.match(signup, /href="\/partner\/kitchen-terms"/);
   assert.match(await (await fetch(origin + '/terms')).text(), /Food safety and responsibility/);
   assert.match(signup, /<s>₹2,499<\/s>.*Free now/);
+  assert.match(signup, /one-time fee for checking your documents and bank details.*?It’s free right now/s);
+  assert.match(await (await fetch(origin + '/partner/payment-terms')).text(), /If joining is free when you sign up, we won’t charge you this fee later/);
   const home = await (await fetch(origin + '/')).text();
   assert.match(home, /href="\/join"[^>]*>Join as a partner/);
   const join = await (await fetch(origin + '/join')).text();

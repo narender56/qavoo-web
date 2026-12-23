@@ -1,4 +1,4 @@
-import { effectiveTerms, feeTerms, joiningTerms } from '../lib/launch.mjs';
+import { effectiveTerms, feeTerms, joiningPurpose, joiningTerms } from '../lib/launch.mjs';
 
 const rupees = value => new Intl.NumberFormat('en-IN', {
   style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2,
@@ -33,7 +33,8 @@ export function KitchenPricing({ launch, title, description, children }) {
       <dl className="kp-costs">
         <div className="kp-cost-main"><dt>Order commission</dt><dd>{launch?.commission ?? 'See Payments in Qavoo Partner'}</dd>
           {commission !== null && <dd className="kp-cost-keep">You keep {100 - launch.commissionBasisPoints / 100}% of your dish price</dd>}</div>
-        <div><dt>Joining fee</dt><dd><JoiningFee joining={launch?.joining} /></dd></div>
+        <div><dt>Joining fee</dt><dd><JoiningFee joining={launch?.joining} /></dd>
+          <dd className="kp-cost-why">{joiningPurpose}{launch?.joining?.free && launch.joining.before && ' It’s free right now.'}</dd></div>
         <div><dt>Monthly fee</dt><dd>₹0</dd></div>
       </dl>
       <div className="kp-example">

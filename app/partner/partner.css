@@ -32,6 +32,7 @@ body:has(.kp, .partner-related) .wordmark::after {
 .kp-pricing dl { margin: 0; }
 .kp-pricing dd { margin: 0; }
 .kp-costs { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem; }
+@media (max-width: 520px) { .kp-costs { grid-template-columns: 1fr; } }
 .kp-costs > div { padding: 1.15rem 1.25rem; border: 1px solid var(--line); border-radius: 1.1rem; background: white; }
 .kp-costs dt { color: var(--muted); font-weight: 650; }
 .kp-costs dd { margin-top: .1rem; font-size: 1.7rem; font-weight: 800; letter-spacing: -.04em; }
@@ -40,6 +41,7 @@ body:has(.kp, .partner-related) .wordmark::after {
 .kp-joining { width: fit-content; margin-top: 1rem; padding: .6rem 1rem; border-radius: .8rem; background: #f0f8f2; font-weight: 700; }
 .kp-joining .kp-fee-now { font-size: 1.15rem; }
 .kp-joining s { font-size: 1rem; }
+.kp-costs .kp-cost-why { margin-top: .4rem; color: var(--muted); font-size: .92rem; font-weight: 500; letter-spacing: 0; }
 .kp-costs .kp-cost-main { grid-column: 1 / -1; border-color: transparent; background: var(--header); }
 .kp-cost-main dt { color: #f6dfe1; }
 .kp-costs .kp-cost-main dd { color: #ffd34d; font-size: clamp(2.2rem, 6vw, 4rem); line-height: 1.1; }
