@@ -265,9 +265,10 @@ test('ordering pages explain payment first and agree on cancellations and refund
   for (const path of ['/terms', '/faq']) {
     const page = await (await fetch(origin + path)).text();
     assert.match(page, /after payment succeeds, the kitchen either confirms automatically or reviews and accepts the order/i);
-    assert.match(page, /10 minutes from receiving the paid order. After that, the order expires and Qavoo automatically requests a full refund/);
+    assert.match(page, /3 minutes from receiving the paid order. After that, the order expires and Qavoo automatically requests a full refund/);
     assert.match(page, /first 30 seconds after payment succeeds/);
-    assert.match(page, /start preparing after that window closes/);
+    assert.match(page, /at any time before the kitchen accepts/);
+    assert.match(page, /start preparing after it accepts and those seconds have passed/);
     assert.match(page, /automatically requests a full refund/);
     assert.match(page, /within 72 hours/);
     assert.match(page, /bank.*longer/i);
@@ -275,7 +276,7 @@ test('ordering pages explain payment first and agree on cancellations and refund
   }
   const partner = await (await fetch(origin + '/partner/payment-terms')).text();
   assert.match(partner, /receive orders after payment succeeds/);
-  assert.match(partner, /10 minutes from receiving the paid order before it expires/);
+  assert.match(partner, /3 minutes from receiving the paid order before it expires/);
   assert.match(partner, /30-second cancellation window closes/);
   assert.match(partner, /reason.*automatically requests a full refund/i);
 });
@@ -315,7 +316,7 @@ test('default FAQ and terms use effective order and settlement timings when no e
       assert.match(html,/12 minutes from receiving the paid order/);
       assert.match(html,/first 45 seconds after payment succeeds/);
       assert.match(html,/48 hours of provider acknowledgement/);
-      assert.doesNotMatch(html,/10 minutes from receiving the paid order|first 30 seconds after payment succeeds|72 hours of initiation/);
+      assert.doesNotMatch(html,/\b3 minutes from receiving the paid order|first 30 seconds after payment succeeds|72 hours of initiation/);
       if (path === '/faq') assert.match(html,/day 7 of each month/);
     }
     const partnerTerms = await (await fetch(origin + '/partner/payment-terms')).text();
