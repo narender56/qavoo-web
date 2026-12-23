@@ -2,6 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { AppStoreLinks } from '../components/app-store-links';
 import { Intro } from '../components/intro';
+import { JumpLink } from '../components/jump-link';
 import { CommissionHighlight } from '../components/kitchen-pricing';
 import { MealPriceExamples } from '../components/meal-price-examples';
 import { joiningTerms, publishedLaunch } from '../lib/launch.mjs';
@@ -29,8 +30,8 @@ export default async function HomePage() {
             />
             <AppStoreLinks site={site}/>
             <div className="actions">
-              <a className="button" href="#prices">Compare example prices</a>
-              <Link className="button button-hero-secondary" href="/partner">Cook with us</Link>
+              <JumpLink className="button" to="prices">Compare example prices</JumpLink>
+              <Link className="button button-hero-secondary" href="/join">Join as a partner</Link>
             </div>
           </div>
         </div>
@@ -54,19 +55,12 @@ export default async function HomePage() {
         </div>
       </section>
       <section className="wrap partner-callout" aria-labelledby="partner-heading">
-        <div className="partner-callout-copy">
-          <p className="partner-callout-kicker">For home kitchens</p>
-          <h2 id="partner-heading">{site.publicPlanTitle || 'Join Qavoo as a kitchen partner'}</h2>
-          <p>{site.publicPlanDescription || `Sell the food you already cook well. ${joiningTerms(launch)}${launch?.commission ? '' : ' You pay a commission only on completed orders.'}`}</p>
-          <CommissionHighlight launch={launch} />
-          <div className="partner-callout-actions">
-            <Link className="button button-light" href="/partner#kitchen-application">Sign up online</Link>
-            <Link className="partner-callout-link" href="/partner">See how it works</Link>
-          </div>
-          <p className="partner-callout-app">Or sign up in the Qavoo Partner app</p>
-          <AppStoreLinks site={site} partner />
+        <div>
+          <h2 id="partner-heading">Join Qavoo as a partner</h2>
+          <p>Cook at home and sell your food, or deliver food in your area. {joiningTerms(launch)}</p>
+          <Link className="button button-light" href="/join">Join as a partner</Link>
         </div>
-        <Image src="/assets/kitchen.jpg" alt="Paneer curry with rice" width={504} height={504} unoptimized />
+        <CommissionHighlight launch={launch} />
       </section>
     </>
   );

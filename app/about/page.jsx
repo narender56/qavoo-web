@@ -27,7 +27,7 @@ export default function AboutPage() {
           <p>Plan your menu around the dishes you do best. You decide when to take requests.</p>
           <h3>For the people who order</h3>
           <p>Know who’s making your meal, see your total and pickup address, and follow your order in the app after paying by UPI.</p>
-          <Link className="button" href="/partner">Partner with us</Link>
+          <Link className="button" href="/join">Join as a partner</Link>
         </div>
       </section>
     </>

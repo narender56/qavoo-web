@@ -1,22 +1,20 @@
-import { randomUUID } from 'node:crypto';
 import Image from 'next/image';
 import Link from 'next/link';
-import { submitEnquiry } from '../app/actions';
 import { kitchenRules } from '../lib/kitchen-terms.mjs';
 import { acceptingApplications, registrationNotice } from '../lib/published-site.mjs';
 import { AppStoreLinks } from './app-store-links';
-import { EnquiryForm } from './enquiry-form';
 import { Intro } from './intro';
+import { JumpLink } from './jump-link';
 import { CommissionHighlight, JoiningFee, KitchenPricing } from './kitchen-pricing';
 
 const steps = [
-  ['Sign up', 'Send your details here or in the Qavoo Partner app.'],
+  ['Sign up', 'Send your kitchen details in the Qavoo Partner app.'],
   ['We review', 'Our team calls you and checks your documents and address.'],
   ['Set up your menu', 'Add dishes, prices, opening hours and your payout account in the app.'],
   ['Start selling', 'Turn on orders. Customers pay first, then collect from you.'],
 ];
 
-export function PartnerPage({ launch, site = {}, phoneVerification }) {
+export function PartnerPage({ launch, site = {} }) {
   const open = acceptingApplications(site);
   return <div className="kp">
     <section className="wrap kp-hero">
@@ -25,13 +23,10 @@ export function PartnerPage({ launch, site = {}, phoneVerification }) {
           lead="Cook what you’re good at, set your own prices and let neighbours collect it from your kitchen." />
         <CommissionHighlight launch={launch} />
         <div className="actions">
-          <a className="button" href="#kitchen-application">{open ? 'Sign up online' : 'New applications paused'}</a>
-          <a className="button button-outline" href="#commission">See pricing</a>
+          <JumpLink className="button" to="sign-up">{open ? 'Sign up in the app' : 'New applications paused'}</JumpLink>
+          <JumpLink className="button button-outline" to="commission">See pricing</JumpLink>
         </div>
-        <div className="kp-app">
-          <p>Or sign up in the Qavoo Partner app</p>
-          <AppStoreLinks site={site} partner />
-        </div>
+        <p className="kp-muted">Want to deliver instead? <Link href="/join">See how to join</Link></p>
       </div>
       <Image src="/assets/kitchen.jpg" alt="Paneer curry with rice" width={504} height={504} loading="eager" unoptimized />
     </section>
@@ -47,7 +42,7 @@ export function PartnerPage({ launch, site = {}, phoneVerification }) {
       <KitchenPricing launch={launch} title={site.publicPlanTitle} description={site.publicPlanDescription}>
         <div className="kp-links">
           <Link href="/partner/payment-terms">Pricing and payment details</Link>
-          <Link href="/faq#partner-settlements">Questions about payments</Link>
+          <Link href="/faq">Questions about payments</Link>
         </div>
       </KitchenPricing>
     </div>
@@ -67,27 +62,28 @@ export function PartnerPage({ launch, site = {}, phoneVerification }) {
       </div>
     </section>
 
-    <section className="wrap kp-section kp-signup" aria-labelledby="signup-heading">
+    <section className="wrap kp-section kp-signup" id="sign-up" aria-labelledby="signup-heading">
       <div>
         <h2 id="signup-heading">Join Qavoo</h2>
-        <p className="kp-muted">It takes about two minutes. We’ll call you to finish the rest.</p>
         {launch?.joining && <p className="kp-joining">Joining fee <JoiningFee joining={launch.joining} /></p>}
+        <p className="kp-muted">Have these ready:</p>
         <ul className="kp-need">
           <li>Your mobile number</li>
-          <li>Your kitchen’s name and area</li>
-          <li>Your FSSAI registration, or ask us for help getting one</li>
+          <li>Your kitchen’s name and pickup address</li>
+          <li>Your FSSAI registration or licence number, or ask us for help getting one</li>
         </ul>
-        <div className="kp-status">
-          <h3>Already applied?</h3>
-          <p><Link href="/partner/track">Check your status in the app</Link></p>
-        </div>
       </div>
-      {open ? <EnquiryForm path="/partner" action={submitEnquiry.bind(null, '/partner', false)}
-        submissionId={randomUUID()} phoneVerification={phoneVerification} />
-        : <section id="kitchen-application" className="form-card">
-          <h2>New applications paused</h2><p>{registrationNotice(site)}</p>
-          <Link className="button button-outline" href="/contact">Contact us</Link>
-        </section>}
+      <div className="form-card">
+        <h3>{open ? 'Sign up in the Qavoo Partner app' : 'New applications paused'}</h3>
+        {open ? <ol className="kp-app-steps">
+          <li>Download Qavoo Partner</li>
+          <li>Tap <strong>Join as a partner</strong>, then <strong>Kitchen partner</strong></li>
+          <li>Fill in your kitchen details and send them</li>
+        </ol> : <p>{registrationNotice(site)}</p>}
+        <AppStoreLinks site={site} partner />
+        <p className="kp-muted">Already applied? <Link href="/partner/track">Check your status in the app</Link></p>
+        <p className="kp-muted">Can’t use the app? <Link href="/contact?topic=kitchen-location">Contact us</Link></p>
+      </div>
     </section>
   </div>;
 }

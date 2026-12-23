@@ -1,6 +1,6 @@
 # Qavoo website
 
-The promotional website uses the Next.js App Router. It includes the homepage, About and Mission, FAQ, Contact and office information, kitchen partner application, Terms and Conditions, and separate privacy pages for each app and the website.
+The promotional website uses the Next.js App Router. It includes the homepage, About and Mission, FAQ, Contact and office information, partner information, Terms and Conditions, and separate privacy pages for each app and the website.
 
 ## Hosted service configuration
 
@@ -27,11 +27,13 @@ Open [the local website](http://127.0.0.1:4177). Run `npm run build && npm test`
 
 Use the apps checkout’s `node tool/partner_local.mjs` launcher for first-time staff setup. Alternatively, start the local Orders service with staff access configured as described in the backend README and set only `QAVOO_API_URL` to its loopback origin before starting Next.js. The website must never receive the owner bootstrap token or the authenticator encryption key.
 
-[Kitchen enquiries](http://127.0.0.1:4177/partner) show published pricing and collect contact and kitchen basics, with optional FSSAI or other setup help. The backend accepts one enquiry and returns its reference. The website uses the Orders API for this form.
+Kitchens and delivery partners sign up in the Qavoo Partner app; the website has no sign-up form. [Join as a partner](http://127.0.0.1:4177/join) covers both. [The kitchen page](http://127.0.0.1:4177/partner) shows published pricing, the kitchen rules and how to sign up in the app.
 
 Authorized staff open [Incoming requests](http://localhost:4178/kitchens/requests/incoming) to see the source, submitted details and any documents. **Complete application** prefills the five Admin steps. Applicants check their status in the Qavoo Partner app. [/partner/track](http://127.0.0.1:4177/partner/track) explains how and shows the download badges, which say “Coming soon” until the store links are published.
 
 [Kitchen terms and food safety](http://127.0.0.1:4177/partner/kitchen-terms) lives in `lib/kitchen-terms.mjs`. When its meaning changes, raise `kitchenTermsVersion` there and in `backend/src/local/kitchen-terms.ts`. Kitchens that have not gone live must then accept the new version. The wording is a draft and needs a lawyer’s review before launch.
+
+[Delivery partner terms](http://127.0.0.1:4177/partner/delivery-terms) live in `lib/delivery-terms.mjs`. People sign up as delivery partners in the Partner app only. When the wording changes, raise the version there, in `backend/src/local/delivery-partners.ts` and in `apps/partner/lib/delivery_partner_form.dart`. These terms also need a lawyer’s review.
 
 For local retries, set the same absolute `QAVOO_WEBSITE_DB` path in both apps. The launcher handles this automatically. With local configuration the dashboard accepts loopback requests only. A one-hour HTTP-only cookie carries an individual backend session. Sign-out, expiry, employee disablement and session revocation invalidate access. Owner-only access controls include department creation, role configuration, invitations and grant expiry. Scopes cover global, kitchen and department access. No email is sent. Keep the private invitation out of URLs and logs.
 

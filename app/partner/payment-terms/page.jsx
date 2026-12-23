@@ -44,7 +44,7 @@ export default async function PartnerPaymentTermsPage() {
           <details key={index}><summary>{title}</summary><p className="published-copy">{copy}</p></details>)}</div>
         <div className="kp-links">
           <Link href="/partner/kitchen-terms">Kitchen terms and food safety</Link>
-          <Link href="/faq#partner-settlements">How partner settlements work</Link>
+          <Link href="/faq">How partner settlements work</Link>
           <Link href="/contact">Contact us</Link>
         </div>
       </div>

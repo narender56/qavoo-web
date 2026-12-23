@@ -16,19 +16,20 @@ const footerGroups = [
   ['Qavoo', [
     ['/', 'Home'],
     ['/about', 'About us'],
-    ['/partner', 'Partner with us'],
+    ['/join', 'Join as a partner'],
+    ['/partner', 'Kitchen partners'],
     ['/partner/track', 'Kitchen application status'],
   ]],
   ['Help', [
     ['/faq', 'FAQ'],
-    ['/contact', 'Contact us'],
+    ['/contact', 'Contact us and office'],
     [accountDeletionUrl, 'Request account deletion'],
-    ['/contact#office', 'Office location'],
   ]],
   ['Legal', [
     ['/terms', 'Terms and conditions'],
     ['/partner/kitchen-terms', 'Kitchen terms and food safety'],
     ['/partner/payment-terms', 'Kitchen pricing and payments'],
+    ['/partner/delivery-terms', 'Delivery partner terms'],
     ['/privacy/customer', 'Qavoo Customer Privacy Policy'],
     ['/privacy/partner', 'Qavoo Partner Privacy Policy'],
     ['/privacy', 'Our privacy notice'],
