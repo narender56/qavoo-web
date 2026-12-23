@@ -125,7 +125,7 @@ test('renders all public pages with footer navigation and a header wordmark that
     ['/faq', /Frequently asked questions/], ['/contact', /id="office"/],
     ['/join', /Join Qavoo as a partner/], ['/partner', /Sign up in the Qavoo Partner app/], ['/partner/kitchen-terms', /Kitchen terms and food safety/],
     ['/partner/delivery-terms', /Delivery partner terms/],
-    ['/partner/track', /Check your status in the app/], ['/terms', /Terms and conditions/],
+    ['/terms', /Terms and conditions/],
     ['/partner/payment-terms', /Kitchen pricing and payments/],
     ['/privacy', /Our privacy notice/],
     ['/privacy/customer', /Qavoo Customer Privacy Policy/],
@@ -207,7 +207,7 @@ test('only effective website copy is visible and a signup pause preserves status
       ['/privacy/partner', [/Published partner privacy text/]],
       ['/contact', [/mailto:contact@qavoo\.example/, /12 Test Office Road/]],
       ['/contact?topic=delete-account', [/Use your registered email/, /<form\b/, /Request account deletion/]],
-      ['/partner', [/Launch in your neighbourhood/, /Published description of Launch/, /Check your status in the app/, /New applications paused/, /https:\/\/apps\.apple\.com\/in\/app\/qavoo-partner/]],
+      ['/partner', [/Launch in your neighbourhood/, /Published description of Launch/, /Log in to the Qavoo Partner app to see your status/, /New applications paused/, /https:\/\/apps\.apple\.com\/in\/app\/qavoo-partner/]],
     ]) {
       const html = await (await fetch(origin + path)).text();
       markers.forEach(marker => assert.match(html, marker, path));
@@ -228,9 +228,10 @@ test('ordering pages explain payment first and agree on cancellations and refund
   for (const path of ['/terms', '/faq']) {
     const page = await (await fetch(origin + path)).text();
     assert.match(page, /after payment succeeds, the kitchen either confirms automatically or reviews and accepts the order/i);
-    assert.match(page, /3 minutes from receiving the paid order. After that, the order expires and Qavoo automatically requests a full refund/);
+    assert.match(page, /2 minutes from receiving the paid order. After that, the order expires and Qavoo automatically requests a full refund/);
     assert.match(page, /first 30 seconds after payment succeeds/);
     assert.match(page, /at any time before the kitchen accepts/);
+    assert.match(page, /the cancellation fee is the full order amount, because the kitchen may already be preparing your food/);
     assert.match(page, /start preparing after it accepts and those seconds have passed/);
     assert.match(page, /automatically requests a full refund/);
     assert.match(page, /within 72 hours/);
@@ -239,8 +240,9 @@ test('ordering pages explain payment first and agree on cancellations and refund
   }
   const partner = await (await fetch(origin + '/partner/payment-terms')).text();
   assert.match(partner, /receive orders after payment succeeds/);
-  assert.match(partner, /3 minutes from receiving the paid order before it expires/);
+  assert.match(partner, /2 minutes from receiving the paid order before it expires/);
   assert.match(partner, /30-second cancellation window closes/);
+  assert.match(partner, /they get no refund and you are paid for the order as usual/);
   assert.match(partner, /reason.*automatically requests a full refund/i);
 });
 
@@ -279,7 +281,7 @@ test('default FAQ and terms use effective order and settlement timings when no e
       assert.match(html,/12 minutes from receiving the paid order/);
       assert.match(html,/first 45 seconds after payment succeeds/);
       assert.match(html,/48 hours of provider acknowledgement/);
-      assert.doesNotMatch(html,/\b3 minutes from receiving the paid order|first 30 seconds after payment succeeds|72 hours of initiation/);
+      assert.doesNotMatch(html,/\b2 minutes from receiving the paid order|first 30 seconds after payment succeeds|72 hours of initiation/);
       if (path === '/faq') assert.match(html,/day 7 of each month/);
     }
     const partnerTerms = await (await fetch(origin + '/partner/payment-terms')).text();
@@ -457,7 +459,7 @@ test('kitchens sign up in the partner app and the website form is gone', async (
   const page = await fetch(origin + '/partner');
   const html = await page.text();
   for (const text of [/You earn<\/dt><dd>₹190/, /Order commission/, /Sign up in the Qavoo Partner app/, /Join as a partner/,
-    /aria-label="Qavoo Partner downloads"/, /href="\/partner\/track"/, /href="\/contact\?topic=kitchen-location"/]) assert.match(html, text);
+    /aria-label="Qavoo Partner downloads"/, /Log in to the Qavoo Partner app to see your status/, /href="\/contact\?topic=kitchen-location"/]) assert.match(html, text);
   assert.doesNotMatch(html, /<form\b|<input\b|OTP/);
   assert.equal(page.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
 
@@ -470,13 +472,9 @@ test('kitchens sign up in the partner app and the website form is gone', async (
   assert.ok(requests.slice(start).every(({ path }) => !path.startsWith('/partner/')));
 });
 
-test('application status points to the partner app and the old tracking API is gone', async () => {
-  const html = await (await fetch(origin + '/partner/track')).text();
-  assert.match(html, /Check your status in the app/);
-  assert.match(html, /aria-label="Qavoo Partner downloads"/);
-  assert.match(html, /Coming soon on/);
-  assert.doesNotMatch(html, /<form\b|<input\b/);
+test('the application status page and its old tracking API are gone', async () => {
   const start = requests.length;
+  assert.equal((await fetch(origin + '/partner/track')).status, 404);
   for (const body of [{ action:'STATUS', id:'12345678' }, { action:'SEND_CODE', id:applicationId, phone:'+919876543210' }]) {
     const response = await fetch(origin + '/partner/track/api', {
       method:'POST', headers:{ Origin:origin, 'Content-Type':'application/json' }, body:JSON.stringify(body),

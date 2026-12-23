@@ -81,7 +81,7 @@ export function PartnerPage({ launch, site = {} }) {
           <li>Fill in your kitchen details and send them</li>
         </ol> : <p>{registrationNotice(site)}</p>}
         <AppStoreLinks site={site} partner />
-        <p className="kp-muted">Already applied? <Link href="/partner/track">Check your status in the app</Link></p>
+        <p className="kp-muted">Already applied? Log in to the Qavoo Partner app to see your status.</p>
         <p className="kp-muted">Can’t use the app? <Link href="/contact?topic=kitchen-location">Contact us</Link></p>
       </div>
     </section>

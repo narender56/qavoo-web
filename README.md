@@ -29,7 +29,7 @@ Use the apps checkout’s `node tool/partner_local.mjs` launcher for first-time 
 
 Kitchens and delivery partners sign up in the Qavoo Partner app; the website has no sign-up form. [Join as a partner](http://127.0.0.1:4177/join) covers both. [The kitchen page](http://127.0.0.1:4177/partner) shows published pricing, the kitchen rules and how to sign up in the app.
 
-Authorized staff open [Incoming requests](http://localhost:4178/kitchens/requests/incoming) to see the source, submitted details and any documents. **Complete application** prefills the five Admin steps. Applicants check their status in the Qavoo Partner app. [/partner/track](http://127.0.0.1:4177/partner/track) explains how and shows the download badges, which say “Coming soon” until the store links are published.
+Authorized staff open [Incoming requests](http://localhost:4178/kitchens/requests/incoming) to see the source, submitted details and any documents. **Complete application** prefills the five Admin steps. Applicants log in to the Qavoo Partner app to see their status; the website has no status page.
 
 [Kitchen terms and food safety](http://127.0.0.1:4177/partner/kitchen-terms) lives in `lib/kitchen-terms.mjs`. When its meaning changes, raise `kitchenTermsVersion` there and in `backend/src/local/kitchen-terms.ts`. Kitchens that have not gone live must then accept the new version. The wording is a draft and needs a lawyer’s review before launch.
 

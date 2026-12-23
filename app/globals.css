@@ -12,10 +12,11 @@
   --muted: #65565e;
   --paper: #fff;
   --line: #eadde1;
-  --red: #b72835;
-  --red-deep: #8d2530;
+  /* Buttons and icons use --coral, the logo colour. --red is its readable shade for text. */
+  --red: #d0352f;
+  --red-deep: #ad2823;
   --coral: #ff5d57;
-  --blush: #fff1f2;
+  --blush: #fff0ef;
   --header: #37121b;
   font: 16px/1.6 Manrope, system-ui, sans-serif;
   color: var(--ink);
@@ -27,7 +28,7 @@ body { margin: 0; }
 a { color: var(--red); text-underline-offset: .22em; }
 a:hover { color: var(--red-deep); }
 a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
-  outline: 3px solid var(--red);
+  outline: 3px solid var(--coral);
   outline-offset: 3px;
 }
 img { display: block; width: 100%; height: auto; }
@@ -36,14 +37,20 @@ h1, h2 { font-weight: 800; line-height: 1.04; letter-spacing: -.061em; text-wrap
 h1 { font-size: clamp(2.9rem, 6vw, 6.15rem); }
 h2 { font-size: clamp(2rem, 4vw, 3.5rem); }
 h3 { font-size: 1.1rem; line-height: 1.3; }
-h1 em { font-weight: inherit; font-style: normal; color: var(--red); }
+h1 em { font-weight: inherit; font-style: normal; color: var(--coral); }
 .wrap { width: min(100% - 3.5rem, 74rem); margin-inline: auto; }
 .skip { position: absolute; z-index: 2; padding: .6rem 1rem; background: var(--paper); transform: translateY(-140%); }
 .skip:focus { transform: translateY(0); }
 .site-header { color: white; background: var(--header); }
 body:has(.home-hero) .site-header { position: absolute; z-index: 1; inset: 0 0 auto; background: linear-gradient(180deg, #190910aa, transparent); }
 .masthead { display: flex; align-items: center; min-height: 5rem; }
-.wordmark { width: clamp(6.1rem, 10vw, 8.25rem); }
+.wordmark { position: relative; width: clamp(6.1rem, 10vw, 8.25rem); }
+/* The logo file is white, so it is used as a mask and filled with the brand coral. */
+.wordmark img { opacity: 0; }
+.wordmark::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--coral);
+  mask: url('/assets/qavoo-wordmark.png') center / contain no-repeat;
+}
 .wordmark:focus-visible { outline-color: white; }
 .home-hero { position: relative; isolation: isolate; display: grid; min-height: clamp(38rem, 96svh, 56rem); color: white; background: var(--header); }
 .home-hero-photo, .home-hero::after { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; }
@@ -69,11 +76,11 @@ a.app-store-badge:hover { border-color: white; background: #2c262a; color: white
 .eyebrow { color: var(--red); font-size: .875rem; font-weight: 800; letter-spacing: .11em; text-transform: uppercase; margin-bottom: 1.15rem; }
 .lead { color: var(--muted); font-size: clamp(1rem, 2vw, 1.2rem); margin-top: 1.35rem; max-width: 34rem; }
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 2rem; }
-.button { display: inline-flex; min-height: 3rem; padding: .65rem 1.15rem; justify-content: center; align-items: center; border: 1px solid transparent; border-radius: .65rem; background: var(--red); color: white; font: 800 .95rem/1.25 Manrope, system-ui, sans-serif; text-align: center; text-decoration: none; cursor: pointer; }
-.button:hover { color: white; background: var(--red-deep); }
-.button-outline { background: transparent; color: var(--red); border-color: var(--red); }
+.button { display: inline-flex; min-height: 3rem; padding: .65rem 1.15rem; justify-content: center; align-items: center; border: 1px solid transparent; border-radius: .65rem; background: var(--coral); color: white; font: 800 .95rem/1.25 Manrope, system-ui, sans-serif; text-align: center; text-decoration: none; cursor: pointer; }
+.button:hover { color: white; background: #f0443e; }
+.button-outline { background: transparent; color: var(--coral); border-color: var(--coral); }
 .button-outline:hover { background: var(--blush); color: var(--red-deep); }
-.button-light { background: white; color: var(--red); }
+.button-light { background: white; color: var(--coral); }
 .button-light:hover { background: var(--blush); color: var(--red-deep); }
 .hero-image { position: relative; margin: 0; overflow: hidden; border-radius: 1.35rem; background: var(--blush); }
 .hero-image img { aspect-ratio: 1.04; object-fit: cover; }
@@ -152,7 +159,7 @@ a.app-store-badge:hover { border-color: white; background: #2c262a; color: white
 details { border-bottom: 1px solid var(--line); padding-block: 1rem; }
 summary { display: flex; gap: .8rem; align-items: center; justify-content: space-between; cursor: pointer; font-weight: 800; }
 summary::-webkit-details-marker { display: none; }
-summary::after { content: '+'; color: var(--red); font-size: 1.4rem; line-height: 1; }
+summary::after { content: '+'; color: var(--coral); font-size: 1.4rem; line-height: 1; }
 details[open] summary::after { content: '−'; }
 details p { margin-top: .55rem; color: var(--muted); }
 .form-layout { display: grid; grid-template-columns: .92fr 1.08fr; align-items: start; gap: clamp(1.5rem, 6vw, 5rem); padding-block: clamp(2.5rem, 7vw, 5.5rem); }
@@ -168,17 +175,17 @@ details p { margin-top: .55rem; color: var(--muted); }
 .field select {
   appearance: none;
   padding-right: 2.25rem;
-  background-image: linear-gradient(45deg, transparent 50%, var(--red-deep) 50%), linear-gradient(135deg, var(--red-deep) 50%, transparent 50%);
+  background-image: linear-gradient(45deg, transparent 50%, var(--coral) 50%), linear-gradient(135deg, var(--coral) 50%, transparent 50%);
   background-position: calc(100% - 1.15rem) center, calc(100% - .8rem) center;
   background-repeat: no-repeat;
   background-size: .35rem .35rem;
 }
 .field textarea { resize: vertical; }
-.field :is(input, select, textarea):focus-visible { outline: 2px solid var(--red); outline-offset: -1px; }
+.field :is(input, select, textarea):focus-visible { outline: 2px solid var(--coral); outline-offset: -1px; }
 .phone-field { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .6rem; }
 .phone-field span { color: var(--muted); }
 .consent { display: grid; grid-template-columns: auto 1fr; gap: .55rem; font-size: .95rem; }
-.consent input { margin-top: .32rem; accent-color: var(--red); width: 1.15rem; height: 1.15rem; }
+.consent input { margin-top: .32rem; accent-color: var(--coral); width: 1.15rem; height: 1.15rem; }
 .form-errors { padding: .65rem .85rem; color: var(--red-deep); background: var(--blush); border-radius: .5rem; }
 .form-errors p { font-weight: 800; }
 .form-errors ul { padding-left: 1.15rem; margin-block: .2rem; }
