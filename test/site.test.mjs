@@ -306,6 +306,7 @@ test('publishes separate app privacy policies with privacy and deletion contact 
     const [, content] = html.match(/<article\b[^>]*>(.*?)<\/article>/s);
     assert.ok(content.includes('<h1>' + title + '</h1>'));
     assert.ok(content.includes(disclosure));
+    assert.ok(content.includes('Qavoo saves an ID for your phone'));
     assert.ok(content.includes('Choose Privacy request') || content.includes('choose Privacy request'));
     assert.match(content, /href="\/contact"[^>]*>Contact us/);
     assert.match(content, /href="\/contact\?topic=delete-account"[^>]*>Request account deletion/);
