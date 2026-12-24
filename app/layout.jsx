@@ -1,6 +1,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import { BusinessNumber } from '../components/business-number';
 import { accountDeletionUrl } from '../lib/contact-topics.mjs';
+import { fssaiLicence } from '../lib/gst-numbers.mjs';
 import { publishedSite } from '../lib/published-site.mjs';
 import './globals.css';
 
@@ -32,6 +34,7 @@ const footerGroups = [
     ['/privacy/customer', 'Qavoo Customer Privacy Policy'],
     ['/privacy/partner', 'Qavoo Partner Privacy Policy'],
     ['/privacy', 'Our privacy notice'],
+    ['/gst', 'GST and FSSAI numbers'],
   ]],
 ];
 
@@ -79,6 +82,7 @@ export default async function RootLayout({ children }) {
           </nav>
           <div className="wrap footer-end">Qavoo · Hyderabad, India
             {site.contactEmail && <>{' · '}<a href={'mailto:' + site.contactEmail}>{site.contactEmail}</a></>}
+            <div className="footer-licence">FSSAI licence number: <BusinessNumber {...fssaiLicence} /></div>
           </div>
         </footer>
       </body>

@@ -33,6 +33,8 @@ Authorized staff open [Incoming requests](http://localhost:4178/kitchens/request
 
 [Kitchen terms and food safety](http://127.0.0.1:4177/partner/kitchen-terms) lives in `lib/kitchen-terms.mjs`. When its meaning changes, raise `kitchenTermsVersion` there and in `backend/src/local/kitchen-terms.ts`. Kitchens that have not gone live must then accept the new version. The wording is a draft and needs a lawyer’s review before launch.
 
+[GST and FSSAI numbers](http://127.0.0.1:4177/gst) lists Qavoo’s food licence and its GST number for each state from `lib/gst-numbers.mjs`. The licence, also shown in the footer, and Telangana are marked examples. Set their `number` to the real ones before launch.
+
 [Delivery partner terms](http://127.0.0.1:4177/partner/delivery-terms) live in `lib/delivery-terms.mjs`. People sign up as delivery partners in the Partner app only. When the wording changes, raise the version there, in `backend/src/local/delivery-partners.ts` and in `apps/partner/lib/delivery_partner_form.dart`. These terms also need a lawyer’s review.
 
 For local retries, set the same absolute `QAVOO_WEBSITE_DB` path in both apps. The launcher handles this automatically. With local configuration the dashboard accepts loopback requests only. A one-hour HTTP-only cookie carries an individual backend session. Sign-out, expiry, employee disablement and session revocation invalidate access. Owner-only access controls include department creation, role configuration, invitations and grant expiry. Scopes cover global, kitchen and department access. No email is sent. Keep the private invitation out of URLs and logs.

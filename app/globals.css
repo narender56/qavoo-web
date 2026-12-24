@@ -247,3 +247,15 @@ details p { margin-top: .55rem; color: var(--muted); }
 .site-notices > div { display: grid; gap: .22rem; padding-block: .72rem; white-space: pre-line; overflow-wrap: anywhere; }
 .site-notices > div + div { border-top: 1px solid #f1d0d5; }
 .site-notices a { color: var(--red-deep); text-decoration: underline; font-weight: 750; }
+.gst-table { width: 100%; border-collapse: collapse; }
+.gst-table th, .gst-table td { padding: .85rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: baseline; }
+.gst-table th + td, .gst-table th + th { padding-left: 1rem; text-align: right; }
+.gst-table thead th { color: var(--muted); font-size: .9rem; }
+.gst-table tbody th { font-weight: 700; }
+.gst-table code, .fssai-number code, .footer-licence code { font: inherit; font-weight: 700; white-space: nowrap; }
+.gst-example { display: inline-block; padding: .1rem .55rem; border: 1px solid var(--line); border-radius: 1rem; color: var(--muted); font-size: .8rem; }
+.gst-soon { color: var(--muted); }
+.gst-heading { margin: 2.25rem 0 .6rem; font-size: 1.4rem; }
+.fssai-number { margin-bottom: .5rem; font-size: 1.15rem; }
+.footer-licence { margin-top: .5rem; }
+.footer-licence .gst-example { border-color: currentColor; color: inherit; }

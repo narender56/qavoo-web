@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fssaiLicence, gstStates } from '../lib/gst-numbers.mjs';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -128,6 +129,7 @@ test('renders all public pages with footer navigation and a header wordmark that
     ['/terms', /Terms and conditions/],
     ['/partner/payment-terms', /Kitchen pricing and payments/],
     ['/privacy', /Our privacy notice/],
+    ['/gst', /GST and FSSAI numbers/],
     ['/privacy/customer', /Qavoo Customer Privacy Policy/],
     ['/privacy/partner', /Qavoo Partner Privacy Policy/],
   ];
@@ -551,4 +553,19 @@ test('failed contact delivery preserves the original message in the public submi
     assert.equal(saved[0].fields.message,fields.message);
     assert.equal(saved[0].fields.customerId,undefined);
   } finally { store.close(); }
+});
+
+test('the GST page lists every state once and never shows an example as a real number', async () => {
+  assert.equal(gstStates.length, 36);
+  assert.equal(new Set(gstStates.map(({ code }) => code)).size, 36);
+  for (const { code, number } of gstStates)
+    if (number) assert.match(number, new RegExp(`^${code}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[A-Z0-9]$`));
+  const html = await (await fetch(origin + '/gst')).text();
+  for (const { name } of gstStates) assert.ok(html.includes(name), name);
+  // The licence number is in the page and in the footer, and marked until it is real.
+  if (!fssaiLicence.number) assert.match(html, new RegExp('FSSAI licence number:[^X]*' + fssaiLicence.example + '</code>[^<]*(?:<!-- -->)?[^<]*<span class="gst-example">Example'));
+  const waiting = gstStates.filter(({ number, example }) => !number && !example).length;
+  assert.equal(html.split('>Coming soon<').length - 1, waiting);
+  const telangana = gstStates.find(({ code }) => code === '36');
+  if (!telangana.number) assert.match(html, /36XXXXXXXXXXXZX[\s\S]{0,80}Example/);
 });
