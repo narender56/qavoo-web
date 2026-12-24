@@ -44,7 +44,7 @@ const sections = [
       <li>We call you and check your mobile number, address, FSSAI and tax details.</li>
       <li>If something is missing, the app tells you what to send.</li>
       <li>We approve your kitchen, or tell you why we can’t.</li>
-      <li>After approval, add your menu, opening hours and payout account. Then turn on orders.</li>
+      <li>After approval, add your menu, at least 3 photos of your kitchen, opening hours and payout account. Then turn on orders.</li>
     </ol>,
     'Log in to the app at any time to see your status.',
   ]],
