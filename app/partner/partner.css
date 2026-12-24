@@ -77,8 +77,8 @@ body:has(.kp, .partner-related) .wordmark:focus-visible { outline-color: var(--r
 .kp-article section { padding-block: 1.5rem; border-top: 1px solid var(--line); }
 .kp-article section:first-child { padding-top: 0; border-top: 0; }
 .kp-article h2 { font-size: 1.45rem; letter-spacing: -.035em; }
-.kp-article :is(p, ul) { margin: .7rem 0 0; }
-.kp-article ul { display: grid; gap: .4rem; padding-left: 1.2rem; }
+.kp-article :is(p, ul, ol) { margin: .7rem 0 0; }
+.kp-article :is(ul, ol) { display: grid; gap: .4rem; padding-left: 1.2rem; }
 .kp-article li::marker { color: var(--red); }
 .kp-article .kp-key { margin-block: .75rem; padding: 1.4rem; border: 0; border-radius: 1.1rem; background: var(--blush); }
 .kp-article .kp-key + section { border-top: 0; }

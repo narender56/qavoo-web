@@ -56,6 +56,7 @@ export default async function FAQPage() {
           ))}
         </div>
         <p><Link href="/partner/payment-terms">Read about kitchen pricing and payments</Link></p>
+        <p><Link href="/partner/fssai">Read about FSSAI and kitchen approval</Link></p>
       </section>
       <Link className="button button-outline" href="/contact">Contact us</Link>
       <section id="legal-and-help">

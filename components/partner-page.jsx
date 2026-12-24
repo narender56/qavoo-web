@@ -35,6 +35,7 @@ export function PartnerPage({ launch, site = {} }) {
       <div className="wrap">
         <div className="kp-heading"><h2 id="steps-heading">How it works</h2></div>
         <ol className="kp-steps">{steps.map(([title, text]) => <li key={title}><h3>{title}</h3><p>{text}</p></li>)}</ol>
+        <div className="kp-links"><Link href="/partner/fssai">FSSAI and how we approve kitchens</Link></div>
       </div>
     </section>
 
@@ -70,7 +71,7 @@ export function PartnerPage({ launch, site = {} }) {
         <ul className="kp-need">
           <li>Your mobile number</li>
           <li>Your kitchen’s name and pickup address</li>
-          <li>Your FSSAI registration or licence number, or ask us for help getting one</li>
+          <li><span>Your FSSAI registration or licence number. <Link href="/partner/fssai">What it is and how to get it</Link></span></li>
         </ul>
       </div>
       <div className="form-card">

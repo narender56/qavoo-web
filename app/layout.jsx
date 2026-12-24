@@ -20,6 +20,7 @@ const footerGroups = [
     ['/about', 'About us'],
     ['/join', 'Join as a partner'],
     ['/partner', 'Kitchen partners'],
+    ['/partner/fssai', 'FSSAI and kitchen approval'],
   ]],
   ['Help', [
     ['/faq', 'FAQ'],

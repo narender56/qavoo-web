@@ -125,6 +125,7 @@ test('renders all public pages with footer navigation and a header wordmark that
     ['/', /Home-cooked food\./], ['/about', /Our mission/],
     ['/faq', /Frequently asked questions/], ['/contact', /id="office"/],
     ['/join', /Join Qavoo as a partner/], ['/partner', /Sign up in the Qavoo Partner app/], ['/partner/kitchen-terms', /Kitchen terms and food safety/],
+    ['/partner/fssai', /FSSAI and kitchen approval/],
     ['/partner/delivery-terms', /Delivery partner terms/],
     ['/terms', /Terms and conditions/],
     ['/partner/payment-terms', /Kitchen pricing and payments/],
@@ -508,6 +509,10 @@ test('kitchen terms cover hygiene, surprise checks and responsibility', async ()
   const signup = await (await fetch(origin + '/partner')).text();
   assert.match(signup, /href="\/partner\/kitchen-terms"/);
   assert.match(await (await fetch(origin + '/terms')).text(), /Food safety and responsibility/);
+  const fssai = await (await fetch(origin + '/partner/fssai')).text();
+  for (const text of [/Up to ₹1\.5 crore: FSSAI registration/, /₹100 a year/, /https:\/\/foscos\.fssai\.gov\.in\//,
+    /can’t approve your kitchen without it/, /A photo ID of the owner/]) assert.match(fssai, text);
+  assert.doesNotMatch(fssai, /Draft for legal review/);
   assert.match(signup, /<s>₹2,499<\/s>.*Free now/);
   assert.match(signup, /one-time fee for checking your documents and bank details.*?It’s free right now/s);
   assert.match(await (await fetch(origin + '/partner/payment-terms')).text(), /If joining is free when you sign up, we won’t charge you this fee later/);
