@@ -490,7 +490,7 @@ test('the application status page and its old tracking API are gone', async () =
 
 test('the kitchen terms keep their wording within one version', () => {
   const wording = createHash('sha256').update(JSON.stringify(kitchenTerms)).digest('hex');
-  assert.deepEqual([kitchenTermsVersion, wording], ['kitchen-terms-v1', '963f9dd79cb25390d77af7d6b20103f9e4438452eb09ca1442a21f0bb92831e1'],
+  assert.deepEqual([kitchenTermsVersion, wording], ['kitchen-terms-v2', '900d96338c98a4f7f76ec23bc1026619cfb03e4e9337e6f9c11450704801ec42'],
     'Kitchens accepted this wording. If you change it, raise kitchenTermsVersion here and in the backend, then update this test.');
 });
 
@@ -505,8 +505,8 @@ test('the delivery partner terms keep their wording within one version', async (
 
 test('kitchen terms cover hygiene, surprise checks and responsibility', async () => {
   const html = await (await fetch(origin + '/partner/kitchen-terms')).text();
-  for (const text of [/FSSAI/, /Surprise hygiene checks/, /without telling you first/, /food poisoning, an injury or a death/,
-    /don’t take away a customer’s legal rights/, /Draft for legal review before launch/, /kitchen-terms-v1/]) assert.match(html, text);
+  for (const text of [/FSSAI/, /Surprise hygiene checks/, /without telling you first/, /food poisoning, an injury or a death/, /You have 24 hours to agree or object/,
+    /don’t take away a customer’s legal rights/, /Draft for legal review before launch/, /kitchen-terms-v2/]) assert.match(html, text);
   const signup = await (await fetch(origin + '/partner')).text();
   assert.match(signup, /href="\/partner\/kitchen-terms"/);
   assert.match(await (await fetch(origin + '/terms')).text(), /Food safety and responsibility/);
