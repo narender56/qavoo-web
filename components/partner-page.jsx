@@ -26,7 +26,7 @@ export function PartnerPage({ launch, site = {} }) {
           <JumpLink className="button" to="sign-up">{open ? 'Sign up in the app' : 'New applications paused'}</JumpLink>
           <JumpLink className="button button-outline" to="commission">See pricing</JumpLink>
         </div>
-        <p className="kp-muted">Want to deliver instead? <Link href="/join">See how to join</Link></p>
+        {site.deliveryPartnersEnabled && <p className="kp-muted">Want to deliver instead? <Link href="/join">See how to join</Link></p>}
       </div>
       <Image src="/assets/kitchen.jpg" alt="Paneer curry with rice" width={504} height={504} loading="eager" unoptimized />
     </section>

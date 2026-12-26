@@ -5,16 +5,21 @@ import { CommissionHighlight } from '../../components/kitchen-pricing';
 import { joiningTerms, publishedLaunch } from '../../lib/launch.mjs';
 import { publishedSite } from '../../lib/published-site.mjs';
 
-export const metadata = {
-  title: 'Join as a partner',
-  description: 'Cook at home and sell your food, or deliver food in your area. Both use the Qavoo Partner app.',
-};
+export async function generateMetadata() {
+  const { deliveryPartnersEnabled } = await publishedSite();
+  return {
+    title: 'Join as a partner',
+    description: deliveryPartnersEnabled
+      ? 'Cook at home and sell your food, or deliver food in your area. Both use the Qavoo Partner app.'
+      : 'Cook at home and sell your food with the Qavoo Partner app.',
+  };
+}
 
 export default async function JoinPage() {
   const [site, launch] = await Promise.all([publishedSite(), publishedLaunch()]);
   return (
     <div className="wrap join-page">
-      <Intro kicker="Partners" title="Join Qavoo as a partner" lead="Cook or deliver. Both use the same Qavoo Partner app." />
+      <Intro kicker="Partners" title="Join Qavoo as a partner" lead={site.deliveryPartnersEnabled ? 'Cook or deliver. Both use the same Qavoo Partner app.' : 'Cook at home and sell your food with the Qavoo Partner app.'} />
       <div className="partner-choices">
         <section className="partner-choice" aria-labelledby="join-kitchen">
           <p className="partner-choice-kicker">Kitchen partner</p>
@@ -25,7 +30,7 @@ export default async function JoinPage() {
             <Link className="button" href="/partner">See how it works</Link>
           </div>
         </section>
-        <section className="partner-choice" aria-labelledby="join-delivery">
+        {site.deliveryPartnersEnabled && <section className="partner-choice" aria-labelledby="join-delivery">
           <p className="partner-choice-kicker">Delivery partner</p>
           <h2 id="join-delivery">Deliver food in your area</h2>
           <p>Sign up in the Qavoo Partner app. Deliveries are coming soon.</p>
@@ -37,7 +42,7 @@ export default async function JoinPage() {
           <div className="partner-choice-actions">
             <Link href="/partner/delivery-terms">Read the delivery partner terms</Link>
           </div>
-        </section>
+        </section>}
       </div>
       <div className="join-app">
         <p>Get the Qavoo Partner app</p>

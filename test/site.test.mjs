@@ -131,6 +131,7 @@ test('renders all public pages with footer navigation and a header wordmark that
     ['/partner/payment-terms', /Kitchen pricing and payments/],
     ['/privacy', /Our privacy notice/],
     ['/gst', /GST and FSSAI numbers/],
+    ['/privacy/customer', /Kitchens and other customers don’t see them/],
     ['/privacy/customer', /Qavoo Customer Privacy Policy/],
     ['/privacy/partner', /Qavoo Partner Privacy Policy/],
   ];
@@ -145,7 +146,9 @@ test('renders all public pages with footer navigation and a header wordmark that
     assert.equal([...header.matchAll(/<a\b/g)].length, 1);
     assert.doesNotMatch(header, /<nav\b/);
     const [, footer] = html.match(/<footer\b[^>]*>(.*?)<\/footer>/s);
-    for (const [destination] of pages) assert.ok(footer.includes(`href="${destination}"`));
+    // The delivery partner terms join the footer when Admin switches delivery partners on.
+    for (const [destination] of pages)
+      assert.equal(footer.includes(`href="${destination}"`), destination !== '/partner/delivery-terms', destination);
     // Links go to pages. Only the skip link and jumps within one page use an anchor.
     assert.doesNotMatch(html, /href="\/[^"]*#/);
     assert.match(footer, /href="\/contact\?topic=delete-account"[^>]*>Request account deletion/);
@@ -525,7 +528,15 @@ test('kitchen terms cover hygiene, surprise checks and responsibility', async ()
   const home = await (await fetch(origin + '/')).text();
   assert.match(home, /href="\/join"[^>]*>Join as a partner/);
   const join = await (await fetch(origin + '/join')).text();
-  for (const text of [/Kitchen partner/, /Delivery partner/, /Deliveries are coming soon/, /href="\/partner"/, /href="\/partner\/delivery-terms"/]) assert.match(join, text);
+  for (const text of [/Kitchen partner/, /href="\/partner"/]) assert.match(join, text);
+  const delivery = /Delivery partner|Deliveries are coming|deliver food|deliver instead|Cook or deliver|delivery-terms/;
+  for (const page of [home, join, signup]) assert.doesNotMatch(page, delivery, 'delivery partners stay hidden until Admin switches them on');
+  published = {values:{deliveryPartnersEnabled:true}};
+  try {
+    const both = await (await fetch(origin + '/join')).text();
+    for (const text of [/Kitchen partner/, /Delivery partner/, /Deliveries are coming soon/, /href="\/partner\/delivery-terms"/]) assert.match(both, text);
+    for (const path of ['/', '/partner']) assert.match(await (await fetch(origin + path)).text(), delivery);
+  } finally { published = null; }
   assert.match(home, /Joining is free right now instead of ₹2,499/);
   for (const page of [signup, home]) assert.match(page, /<strong>5%<\/strong>.*?Instead of up to 30% commission in other apps/s);
   assert.match(join, /aria-label="Qavoo Partner downloads"/);

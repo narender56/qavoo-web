@@ -70,7 +70,8 @@ export default async function RootLayout({ children }) {
         </main>
         <footer className="footer">
           <nav className="wrap footer-grid" aria-label="Footer">
-            {footerGroups.map(([title, links]) => (
+            {footerGroups.map(([title, links]) => [title, links.filter(([href]) =>
+              href !== '/partner/delivery-terms' || site.deliveryPartnersEnabled)]).map(([title, links]) => (
               <div key={title}>
                 <h2>{title}</h2>
                 <ul>

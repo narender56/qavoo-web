@@ -128,6 +128,7 @@ a.app-store-badge:hover { border-color: white; background: #2c262a; color: white
 .partner-callout a:focus-visible { outline-color: white; }
 .partner-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; margin-top: 1.6rem; }
 .partner-choice { display: flex; flex-direction: column; padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--line); border-radius: 1.1rem; background: var(--paper); color: var(--ink); }
+.partner-choice:only-child { grid-column: 1 / -1; }
 .partner-choice > p:not(.commission-highlight) { margin-top: .6rem; color: var(--muted); }
 .partner-choice > p.partner-choice-kicker:not(.commission-highlight) { margin: 0 0 .4rem; color: var(--red); font-weight: 750; }
 .partner-choice h2 { font-size: 1.35rem; letter-spacing: -.01em; line-height: 1.3; }

@@ -57,7 +57,7 @@ export default async function HomePage() {
       <section className="wrap partner-callout" aria-labelledby="partner-heading">
         <div>
           <h2 id="partner-heading">Join Qavoo as a partner</h2>
-          <p>Cook at home and sell your food, or deliver food in your area. {joiningTerms(launch)}</p>
+          <p>{site.deliveryPartnersEnabled ? 'Cook at home and sell your food, or deliver food in your area.' : 'Cook at home and sell your food.'} {joiningTerms(launch)}</p>
           <Link className="button button-light" href="/join">Join as a partner</Link>
         </div>
         <CommissionHighlight launch={launch} />
