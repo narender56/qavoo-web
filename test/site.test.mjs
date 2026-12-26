@@ -236,6 +236,7 @@ test('ordering pages explain payment first and agree on cancellations and refund
     assert.match(page, /at any time before the kitchen accepts/);
     assert.match(page, /the cancellation fee is the full order amount, because the kitchen may already be preparing your food/);
     assert.match(page, /start preparing after it accepts and those seconds have passed/);
+    assert.match(page, /start within 5 minutes, Qavoo cancels the order and automatically requests a full refund/);
     assert.match(page, /automatically requests a full refund/);
     assert.match(page, /within 72 hours/);
     assert.match(page, /bank.*longer/i);
@@ -245,6 +246,7 @@ test('ordering pages explain payment first and agree on cancellations and refund
   assert.match(partner, /receive orders after payment succeeds/);
   assert.match(partner, /2 minutes from receiving the paid order before it expires/);
   assert.match(partner, /30-second cancellation window closes/);
+  assert.match(partner, /5 minutes to start. If you don’t, Qavoo cancels the order and the customer gets a full refund/);
   assert.match(partner, /they get no refund and you are paid for the order as usual/);
   assert.match(partner, /reason.*automatically requests a full refund/i);
 });
