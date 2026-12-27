@@ -1,7 +1,14 @@
+import { safeLink } from '../lib/published-site.mjs';
+
+// A link published in Admin is used first, then the one from the environment.
 export function AppStoreLinks({ site = {}, partner = false }) {
-  const stores = [
-    { name: 'Google Play', url: partner ? site.partnerAndroidUrl : site.customerAndroidUrl || process.env.QAVOO_GOOGLE_PLAY_URL },
-    { name: 'App Store', url: partner ? site.partnerIosUrl : site.customerIosUrl || process.env.QAVOO_APP_STORE_URL },
+  const { env } = process;
+  const stores = partner ? [
+    { name: 'Google Play', url: site.partnerAndroidUrl || safeLink(env.QAVOO_PARTNER_GOOGLE_PLAY_URL) },
+    { name: 'App Store', url: site.partnerIosUrl || safeLink(env.QAVOO_PARTNER_APP_STORE_URL) },
+  ] : [
+    { name: 'Google Play', url: site.customerAndroidUrl || safeLink(env.QAVOO_GOOGLE_PLAY_URL) },
+    { name: 'App Store', url: site.customerIosUrl || safeLink(env.QAVOO_APP_STORE_URL) },
   ];
   return (
     <ul className="app-store-links" aria-label={partner ? 'Qavoo Partner downloads' : 'Qavoo app downloads'}>

@@ -15,6 +15,13 @@ import { deliveryRules, deliveryTerms, deliveryTermsVersion } from '../lib/deliv
 import { kitchenTerms, kitchenTermsVersion } from '../lib/kitchen-terms.mjs';
 import { openSubmissions } from '../lib/submissions.mjs';
 
+// Set here so a developer's own .env can't change the results.
+const storeLinks = {
+  QAVOO_GOOGLE_PLAY_URL:'https://play.google.com/store/apps/details?id=com.qavoo',
+  QAVOO_APP_STORE_URL:'',
+  QAVOO_PARTNER_GOOGLE_PLAY_URL:'http://play.google.com/store/apps/details?id=com.qavoo.partner',
+  QAVOO_PARTNER_APP_STORE_URL:'https://apps.apple.com/in/app/qavoo-partner/id7654321',
+};
 let server;
 let origin;
 let testDirectory;
@@ -66,7 +73,7 @@ before(async () => {
   origin = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, [next, 'start', '--hostname', '127.0.0.1', '--port', String(port)], {
     cwd: fileURLToPath(new URL('../', import.meta.url)),
-    env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1', QAVOO_WEBSITE_DB: databasePath,
+    env: { ...process.env, ...storeLinks, NEXT_TELEMETRY_DISABLED: '1', QAVOO_WEBSITE_DB: databasePath,
       QAVOO_API_URL: 'http://127.0.0.1:' + api.address().port,
     },
   });
@@ -321,23 +328,25 @@ test('publishes separate app privacy policies with privacy and deletion contact 
   }
 });
 
-test('shows download links only for configured app stores', async () => {
-  const homepage = await fetch(origin);
-  const html = await homepage.text();
-  const [, badges] = html.match(/<ul class="app-store-links"[^>]*>(.*?)<\/ul>/s);
-  const entries = [...badges.matchAll(/<li>(.*?)<\/li>/gs)].map(([, entry]) => entry);
-  assert.equal(entries.length, 2);
-  for (const [index, [name, url]] of [
-    ['Google Play', process.env.QAVOO_GOOGLE_PLAY_URL],
-    ['App Store', process.env.QAVOO_APP_STORE_URL],
-  ].entries()) {
-    assert.ok(entries[index].includes(name));
-    if (url) {
-      assert.equal(decode(entries[index].match(/href="([^"]*)"/)[1]), url);
-      assert.match(entries[index], /Download on/);
-    } else {
-      assert.match(entries[index], /Coming soon on/);
-      assert.doesNotMatch(entries[index], /<a\b/);
+test('shows the app links from the environment and skips empty or unsafe ones', async () => {
+  for (const [path, play, apple] of [
+    ['/', storeLinks.QAVOO_GOOGLE_PLAY_URL, null],
+    ['/partner', null, storeLinks.QAVOO_PARTNER_APP_STORE_URL],
+    ['/join', null, storeLinks.QAVOO_PARTNER_APP_STORE_URL],
+  ]) {
+    const html = await (await fetch(origin + path)).text();
+    const [, badges] = html.match(/<ul class="app-store-links"[^>]*>(.*?)<\/ul>/s);
+    const entries = [...badges.matchAll(/<li>(.*?)<\/li>/gs)].map(([, entry]) => entry);
+    assert.equal(entries.length, 2);
+    for (const [index, [name, url]] of [['Google Play', play], ['App Store', apple]].entries()) {
+      assert.ok(entries[index].includes(name));
+      if (url) {
+        assert.equal(decode(entries[index].match(/href="([^"]*)"/)[1]), url);
+        assert.match(entries[index], /Download on/);
+      } else {
+        assert.match(entries[index], /Coming soon on/);
+        assert.doesNotMatch(entries[index], /<a\b/);
+      }
     }
   }
 });

@@ -53,7 +53,7 @@ The customer app links to `https://qavoo.vercel.app/privacy/customer`, and the p
 
 The apps already accept the approved page URL at build time with `--dart-define=QAVOO_TERMS_URL=https://YOUR-DOMAIN/terms`. Keep using the existing placeholder until the public legal page is approved.
 
-Set `QAVOO_GOOGLE_PLAY_URL` and `QAVOO_APP_STORE_URL` to the public listings for the customer app, then rebuild the site. Each store shows “Coming soon” until its listing URL is configured.
+Copy `.env.example` to `.env` and fill in the store links: `QAVOO_GOOGLE_PLAY_URL` and `QAVOO_APP_STORE_URL` for the customer app, `QAVOO_PARTNER_GOOGLE_PLAY_URL` and `QAVOO_PARTNER_APP_STORE_URL` for the partner app. Restart the site, or redeploy it on Vercel, after a change. Only full `https://` links are used. Each store shows “Coming soon” until its link is set. A link published in Admin is used before the one in `.env`.
 
 ## Account deletion requests
 
