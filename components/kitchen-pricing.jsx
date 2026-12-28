@@ -24,6 +24,7 @@ export function CommissionHighlight({ launch }) {
 
 export function KitchenPricing({ launch, title, description, children }) {
   const commission = launch?.commissionBasisPoints === undefined ? null : dish * launch.commissionBasisPoints / 10000;
+  const tax = commission === null ? 0 : commission * (launch.commissionTaxBasisPoints ?? 0) / 10000;
   return <section className="kp-pricing" id="commission" aria-labelledby="pricing-heading">
     <div className="kp-heading">
       <h2 id="pricing-heading">{title || 'You pay only when you sell'}</h2>
@@ -32,7 +33,7 @@ export function KitchenPricing({ launch, title, description, children }) {
     <div className="kp-pricing-grid">
       <dl className="kp-costs">
         <div className="kp-cost-main"><dt>Order commission</dt><dd>{launch?.commission ?? 'See Payments in Qavoo Partner'}</dd>
-          {commission !== null && <dd className="kp-cost-keep">You keep {100 - launch.commissionBasisPoints / 100}% of your dish price</dd>}</div>
+          {commission !== null && <dd className="kp-cost-keep">{tax > 0 ? `Plus ${launch.commissionTax} GST on the commission. You keep ${rupees(dish - commission - tax)} of a ${rupees(dish)} dish` : `You keep ${100 - launch.commissionBasisPoints / 100}% of your dish price`}</dd>}</div>
         <div><dt>Joining fee</dt><dd><JoiningFee joining={launch?.joining} /></dd>
           <dd className="kp-cost-why">{joiningPurpose}{launch?.joining?.free && launch.joining.before && ' It’s free right now.'}</dd></div>
         <div><dt>Monthly fee</dt><dd>₹0</dd></div>
@@ -43,10 +44,11 @@ export function KitchenPricing({ launch, title, description, children }) {
           <dl>
             <div><dt>Your dish price</dt><dd>{rupees(dish)}</dd></div>
             <div><dt>Qavoo commission ({launch.commission})</dt><dd>−{rupees(commission)}</dd></div>
-            <div className="kp-total"><dt>You earn</dt><dd>{rupees(dish - commission)}</dd></div>
+            {tax > 0 && <div><dt>GST on commission ({launch.commissionTax})</dt><dd>−{rupees(tax)}</dd></div>}
+            <div className="kp-total"><dt>You earn</dt><dd>{rupees(dish - commission - tax)}</dd></div>
           </dl>
         </>}
-        <p>{feeTerms(launch)}{commission !== null && ' GST and the platform fee aren’t part of your earnings. Rounding and refunds can change the final amount.'}</p>
+        <p>{feeTerms(launch)}{commission !== null && ' The customer’s GST and the platform fee aren’t part of your earnings. Rounding and refunds can change the final amount.'}</p>
       </div>
     </div>
     {children}
