@@ -62,7 +62,7 @@ export default async function FAQPage() {
       <Link className="button button-outline" href="/contact">Contact us</Link>
       <section id="legal-and-help">
         <h2>Legal &amp; help</h2>
-        <p>In Qavoo or Qavoo Partner, open your profile, then Settings and Legal &amp; help to request account deletion.</p>
+        <p>In Qavoo or Qavoo Partner, open your profile, then Settings and Legal &amp; help to deactivate or delete your account.</p>
         <ul>
           <li><Link href="/privacy/customer">Qavoo privacy policy</Link></li>
           <li><Link href="/privacy/partner">Qavoo Partner privacy policy</Link></li>
