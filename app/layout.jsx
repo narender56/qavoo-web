@@ -86,7 +86,7 @@ export default async function RootLayout({ children }) {
           <div className="wrap footer-end">Qavoo · Hyderabad, India
             <div>Customers: <a href={'mailto:' + customerEmail(site)}>{customerEmail(site)}</a></div>
             <div>Partners: <a href={'mailto:' + partnerEmail}>{partnerEmail}</a></div>
-            <div className="footer-licence">FSSAI licence number: <BusinessNumber {...fssaiLicence} /></div>
+            {fssaiLicence.number && <div className="footer-licence">FSSAI licence number: <BusinessNumber {...fssaiLicence} /></div>}
           </div>
         </footer>
       </body>

@@ -35,7 +35,7 @@ Authorized staff open [Incoming requests](http://localhost:4178/kitchens/request
 
 [FSSAI and kitchen approval](http://127.0.0.1:4177/partner/fssai) explains what FSSAI is, how a kitchen gets it and what staff check before approval. The limits and fees come from FSSAI’s [order of 13 March 2026](https://fssai.gov.in/docs/food-law/advisory/69b4054bb6cd6Order%20dated%2013thMarch2026_Revised%20Turnover%20threshold.pdf) and [FAQ of 27 March 2026](https://fssai.gov.in/upload/advisories/2026/03/69c6a23234827order_27032026.pdf). Check them again before launch.
 
-[GST and FSSAI numbers](http://127.0.0.1:4177/gst) lists Qavoo’s food licence and its GST number for each state from `lib/gst-numbers.mjs`. The licence, also shown in the footer, and Telangana are marked examples. Set their `number` to the real ones before launch.
+[GST and FSSAI numbers](http://127.0.0.1:4177/gst) lists Qavoo’s food licence and its GST number for each state from `lib/gst-numbers.mjs`. Numbers that Qavoo doesn’t have yet show as “Coming soon”, and the footer names the licence once its `number` is set.
 
 [Delivery partner terms](http://127.0.0.1:4177/partner/delivery-terms) live in `lib/delivery-terms.mjs`. People sign up as delivery partners in the Partner app only. When the wording changes, raise the version there, in `backend/src/local/delivery-partners.ts` and in `apps/partner/lib/delivery_partner_form.dart`. These terms also need a lawyer’s review.
 

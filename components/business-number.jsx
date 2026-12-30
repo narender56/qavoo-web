@@ -1,5 +1,4 @@
-// A tax or licence number, clearly marked while it is only an example.
-export function BusinessNumber({ number, example }) {
-  return number ? <code>{number}</code>
-    : <><code>{example}</code> <span className="gst-example">Example</span></>;
+// A tax or licence number, once Qavoo has it.
+export function BusinessNumber({ number }) {
+  return number ? <code>{number}</code> : <span className="gst-soon">Coming soon</span>;
 }

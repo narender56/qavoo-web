@@ -520,13 +520,13 @@ test('the delivery partner terms keep their wording within one version', async (
     'Delivery partners accepted this wording. If you change it, raise the version here, in the backend and in the Partner app.');
   const html = await (await fetch(origin + '/partner/delivery-terms')).text();
   for (const text of [/Deliveries haven’t started yet/, /Wear a helmet/, /clean, closed bag/, /don’t take away anyone’s legal rights/,
-    /Draft for legal review before launch/, /delivery-terms-v1/]) assert.match(html, text);
+    /delivery-terms-v1/]) assert.match(html, text);
 });
 
 test('kitchen terms cover hygiene, surprise checks and responsibility', async () => {
   const html = await (await fetch(origin + '/partner/kitchen-terms')).text();
   for (const text of [/FSSAI/, /Surprise hygiene checks/, /without telling you first/, /food poisoning, an injury or a death/, /You have 24 hours to agree or object/,
-    /don’t take away a customer’s legal rights/, /Draft for legal review before launch/, /kitchen-terms-v2/]) assert.match(html, text);
+    /don’t take away a customer’s legal rights/, /kitchen-terms-v2/]) assert.match(html, text);
   const signup = await (await fetch(origin + '/partner')).text();
   assert.match(signup, /href="\/partner\/kitchen-terms"/);
   assert.match(await (await fetch(origin + '/terms')).text(), /Food safety and responsibility/);
@@ -596,10 +596,16 @@ test('the GST page lists every state once and never shows an example as a real n
     if (number) assert.match(number, new RegExp(`^${code}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[A-Z0-9]$`));
   const html = await (await fetch(origin + '/gst')).text();
   for (const { name } of gstStates) assert.ok(html.includes(name), name);
-  // The licence number is in the page and in the footer, and marked until it is real.
-  if (!fssaiLicence.number) assert.match(html, new RegExp('FSSAI licence number:[^X]*' + fssaiLicence.example + '</code>[^<]*(?:<!-- -->)?[^<]*<span class="gst-example">Example'));
-  const waiting = gstStates.filter(({ number, example }) => !number && !example).length;
+  const waiting = gstStates.filter(({ number }) => !number).length + (fssaiLicence.number ? 0 : 1);
   assert.equal(html.split('>Coming soon<').length - 1, waiting);
-  const telangana = gstStates.find(({ code }) => code === '36');
-  if (!telangana.number) assert.match(html, /36XXXXXXXXXXXZX[\s\S]{0,80}Example/);
+  // The footer only names a licence once there is one.
+  assert.equal(html.includes('FSSAI licence number:'), !!fssaiLicence.number);
+});
+
+test('no public page reads like a draft or a preview', async () => {
+  for (const path of ['/', '/about', '/faq', '/contact', '/gst', '/join', '/terms', '/privacy', '/privacy/customer', '/privacy/partner',
+    '/partner', '/partner/kitchen-terms', '/partner/payment-terms', '/partner/delivery-terms', '/partner/fssai']) {
+    const html = await (await fetch(origin + path)).text();
+    assert.doesNotMatch(html, /draft for|before launch|signup preview|sample documents|X{4,}/i, path);
+  }
 });

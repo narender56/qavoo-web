@@ -16,13 +16,10 @@ export default function GstPage() {
       <table className="gst-table">
         <thead><tr><th scope="col">State or territory</th><th scope="col">GST number</th></tr></thead>
         <tbody>
-          {gstStates.map(({ code, name, number, example }) => (
+          {gstStates.map(({ code, name, number }) => (
             <tr key={code}>
               <th scope="row">{name}</th>
-              <td>
-                {number || example ? <BusinessNumber number={number} example={example} />
-                  : <span className="gst-soon">Coming soon</span>}
-              </td>
+              <td><BusinessNumber number={number} /></td>
             </tr>
           ))}
         </tbody>
