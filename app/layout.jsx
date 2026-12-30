@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { BusinessNumber } from '../components/business-number';
+import { customerEmail, partnerEmail } from '../lib/contact-emails.mjs';
 import { accountDeletionUrl } from '../lib/contact-topics.mjs';
 import { fssaiLicence } from '../lib/gst-numbers.mjs';
 import { publishedSite } from '../lib/published-site.mjs';
@@ -83,7 +84,8 @@ export default async function RootLayout({ children }) {
             ))}
           </nav>
           <div className="wrap footer-end">Qavoo · Hyderabad, India
-            {site.contactEmail && <>{' · '}<a href={'mailto:' + site.contactEmail}>{site.contactEmail}</a></>}
+            <div>Customers: <a href={'mailto:' + customerEmail(site)}>{customerEmail(site)}</a></div>
+            <div>Partners: <a href={'mailto:' + partnerEmail}>{partnerEmail}</a></div>
             <div className="footer-licence">FSSAI licence number: <BusinessNumber {...fssaiLicence} /></div>
           </div>
         </footer>

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { submitEnquiry } from '../app/actions';
+import { customerEmail, partnerEmail } from '../lib/contact-emails.mjs';
 import { openSubmissions, submissionIdPattern } from '../lib/submissions.mjs';
 import { EnquiryForm } from './enquiry-form';
 import { Intro } from './intro';
@@ -57,10 +58,14 @@ export function EnquiryPage({ path, reference, site = {}, deleteAccount = false,
           <>
             <h1>Contact us</h1>
             <p className="lead">
-              For orders, payments, or other questions, use the contact form or email{' '}
-              <a href={'mailto:' + (site.contactEmail || 'qavooapp@gmail.com')}>{site.contactEmail || 'qavooapp@gmail.com'}</a>.
-              {' '}Include your order reference if you have it.
+              For orders, payments, or other questions, use the contact form or email us.
+              Include your order reference if you have it.
             </p>
+            <section className="office" id="email">
+              <h2>Email</h2>
+              <p>Customers: <a href={'mailto:' + customerEmail(site)}>{customerEmail(site)}</a></p>
+              <p>Kitchens and restaurants: <a href={'mailto:' + partnerEmail}>{partnerEmail}</a></p>
+            </section>
             <section className="office" id="office">
               <h2>Office location</h2>
               <p className="published-copy">{site.officeAddress || 'Qavoo’s launch area is Hyderabad, Telangana, India. An office address for visits has yet to be announced.'}</p>

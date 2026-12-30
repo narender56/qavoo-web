@@ -371,7 +371,10 @@ test('keeps general Contact focused on support and accepts direct account deleti
   const contactHtml = await contact.text();
   const [, main] = contactHtml.match(/<main\b[^>]*>(.*?)<\/main>/s);
   const [, footer] = contactHtml.match(/<footer\b[^>]*>(.*?)<\/footer>/s);
-  assert.match(main, /href="mailto:qavooapp@gmail\.com">qavooapp@gmail\.com<\/a>/);
+  for (const part of [main, footer]) {
+    assert.match(part, /href="mailto:qavooapp@gmail\.com">qavooapp@gmail\.com<\/a>/);
+    assert.match(part, /href="mailto:qavoopartner@gmail\.com">qavoopartner@gmail\.com<\/a>/);
+  }
   assert.match(main, /<h2>Send a message<\/h2>/);
   assert.doesNotMatch(main, /href="\/contact\?topic=delete-account"/);
   assert.match(footer, /href="\/contact\?topic=delete-account"[^>]*>Request account deletion/);

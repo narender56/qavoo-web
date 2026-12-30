@@ -1,5 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import { partnerEmail } from '../lib/contact-emails.mjs';
 import { kitchenRules } from '../lib/kitchen-terms.mjs';
 import { acceptingApplications, registrationNotice } from '../lib/published-site.mjs';
 import { AppStoreLinks } from './app-store-links';
@@ -83,7 +84,7 @@ export function PartnerPage({ launch, site = {} }) {
         </ol> : <p>{registrationNotice(site)}</p>}
         <AppStoreLinks site={site} partner />
         <p className="kp-muted">Already applied? Log in to the Qavoo Partner app to see your status.</p>
-        <p className="kp-muted">Can’t use the app? <Link href="/contact?topic=kitchen-location">Contact us</Link></p>
+        <p className="kp-muted">Can’t use the app? <Link href="/contact?topic=kitchen-location">Contact us</Link> or email <a href={'mailto:' + partnerEmail}>{partnerEmail}</a>.</p>
       </div>
     </section>
   </div>;
